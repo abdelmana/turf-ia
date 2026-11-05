@@ -10,6 +10,7 @@
 from __future__ import annotations
 
 import json
+import logging
 import time
 
 import numpy as np
@@ -19,6 +20,8 @@ from .config import (ANCIEN_COTE_MAX, ANCIEN_COTE_PLACE_MAX, ANCIEN_EV_MIN, ANCI
                      EV_MIN_PLACE, GROUPES, KELLY_FRACTION, KELLY_PLAFOND, MODELS_DIR, P_MIN_PLACE,
                      P_MIN, BANKROLL)
 from .features import LABELS, NAMES, Race
+
+log = logging.getLogger("model")
 
 # Poids a priori (avant tout entraînement) : signes et ordres de grandeur raisonnables.
 DEFAULT_WEIGHTS = {
@@ -43,22 +46,26 @@ def race_softmax(s, starts):
     return e / np.repeat(den, counts)
 
 
-def fit_clogit(X, Y, starts, l2=1.0, iters=50, w0=None):
+def fit_clogit(X, Y, starts, l2=1.0, iters=50, w0=None, poids=None):
     """Maximum de vraisemblance pénalisé (Newton + recherche linéaire).
-    Y : indicatrice du gagnant (somme 1 par course, ex-aequo partagés)."""
+    Y : indicatrice du gagnant (somme 1 par course, ex-aequo partagés).
+    poids : importance de chaque course (ex. courses récentes plus lourdes), moyenne 1."""
     d = X.shape[1]
     w = np.zeros(d) if w0 is None else w0.astype(float).copy()
+    counts = np.diff(np.append(starts, len(Y)))
+    pr = np.ones(len(starts)) if poids is None else np.asarray(poids, dtype=float)
+    pl = np.repeat(pr, counts)  # poids de chaque partant = poids de sa course
 
     def objectif(w):
         p = race_softmax(X @ w, starts)
-        return float(np.sum(Y * np.log(np.clip(p, 1e-15, None))) - 0.5 * l2 * w @ w), p
+        return float(np.sum(pl * Y * np.log(np.clip(p, 1e-15, None))) - 0.5 * l2 * w @ w), p
 
     f, p = objectif(w)
     for _ in range(iters):
-        g = X.T @ (Y - p) - l2 * w
-        Xp = X * p[:, None]
-        M = np.add.reduceat(Xp, starts, axis=0)
-        H = X.T @ Xp - M.T @ M + l2 * np.eye(d)
+        g = X.T @ (pl * (Y - p)) - l2 * w
+        Xp = X * (pl * p)[:, None]
+        M = np.add.reduceat(X * p[:, None], starts, axis=0)
+        H = X.T @ Xp - (M * pr[:, None]).T @ M + l2 * np.eye(d)
         pas = np.linalg.solve(H, g)
         t = 1.0
         while True:
@@ -141,7 +148,8 @@ def harville(p, k=3, lambda2=1.0, lambda3=1.0):
 
 CRITERES_FILTRES = {"forme", "jockey", "entraineur", "jockey_30j", "entraineur_30j", "couple", "spec_hippo",
                     "spec_distance", "spec_discipline", "terrain_aptitude", "confrontations", "deferre4",
-                    "deferre4_nouveau", "rentree", "inedit"}
+                    "deferre4_nouveau", "rentree", "inedit", "spec_depart", "spec_piste", "classe_evol",
+                    "chgt_entraineur"}
 
 
 def places_payees(n):
@@ -328,7 +336,12 @@ def modele_fiable(model, course) -> tuple[bool, dict | None]:
 def scores_modele(model: dict, race: Race, booster=None):
     """log p du logit conditionnel et score LightGBM (0 si absent)."""
     lp = np.log(softmax(race.X @ weight_vector(model)))
-    s_lgb = booster.predict(race.matrice_lgbm()) if booster is not None else np.zeros(len(lp))
+    s_lgb = np.zeros(len(lp))
+    if booster is not None:
+        try:
+            s_lgb = booster.predict(race.matrice_lgbm())
+        except Exception:  # modèle entraîné avec une autre liste de variables : on continue sans LightGBM
+            log.warning("LightGBM ignoré (variables incompatibles), réentraînement nécessaire")
     return lp, s_lgb
 
 

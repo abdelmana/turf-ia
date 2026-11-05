@@ -56,6 +56,10 @@ FEATURES: list[tuple[str, str, bool]] = [
     ("terrain_aptitude", "Aptitude au terrain", True),
     ("confrontations", "Confrontations directes", True),
     ("courses_base", "Expérience récente", True),
+    ("spec_depart", "Aptitude au type de départ", True),
+    ("spec_piste", "Aptitude à la piste (PSF / herbe)", True),
+    ("classe_evol", "Descente de catégorie", True),
+    ("chgt_entraineur", "Changement d'entraîneur", False),
 ]
 NAMES = [f[0] for f in FEATURES]
 LABELS = {f[0]: f[1] for f in FEATURES}

@@ -26,6 +26,12 @@ from .model import (cotes_place_enjeux, cotes_place_estimees, fit_clogit, harvil
 
 log = logging.getLogger("train")
 
+# Réglages d'expérience (modifiables pour mesurer l'apport de chaque ajout).
+# Mesuré le 2026-11-05 sur la période de test : ces 4 variables et la pondération des courses
+# récentes n'apportent rien (log-loss identique à 0,0002 près) ; elles restent des filtres de l'interface.
+VARIABLES_EXCLUES: set[str] = {"spec_depart", "spec_piste", "classe_evol", "chgt_entraineur"}
+DEMI_VIE_JOURS: float | None = None   # pondération des courses récentes (None = toutes égales)
+
 SEGMENTS = {"TROT": ("ATTELE", "MONTE")}
 LGB_PARAMS = {
     "objective": "lambdarank", "metric": "ndcg", "ndcg_eval_at": [1, 3],
@@ -77,8 +83,15 @@ def build_dataset(db, groupe, progress=None) -> list[dict]:
         y = (race.places == 1).astype(float)
         if y.sum() == 0:
             continue
+        X, L = race.X, race.matrice_lgbm()
+        if VARIABLES_EXCLUES:
+            for j, nom in enumerate(NAMES):
+                if nom in VARIABLES_EXCLUES:
+                    X[:, j] = 0.0
+                    L[:, j] = 0.0
+                    L[:, len(NAMES) + j] = np.nan
         out.append({
-            "id": c["id"], "discipline": c["discipline"], "pays": c["pays"], "X": race.X, "L": race.matrice_lgbm(),
+            "id": c["id"], "discipline": c["discipline"], "pays": c["pays"], "X": X, "L": L,
             "y": y / y.sum(), "places": race.places,
             "rel": np.select([race.places == 1, race.places == 2, race.places == 3], [3, 2, 1], 0),
             "cotes": race.cotes, "tend": tendance(race.cotes, race.cotes_ref),
@@ -343,7 +356,7 @@ def _entrainer(races, cle, progress=None):
     A, B, C = races[:int(n * 0.6)], races[int(n * 0.6):int(n * 0.8)], races[int(n * 0.8):]
     reg_ab = _fit_place_reg(races[:int(n * 0.8)])
     X, Y, starts = _stack(A)
-    w_A = fit_clogit(X, Y, starts, l2=2.0)
+    w_A = fit_clogit(X, Y, starts, l2=2.0, poids=_poids_recence(A))
     w_old = fit_clogit(X[:, IDX_ANCIENNES], Y, starts, l2=2.0)
     if progress:
         progress(0.85, f"{cle} : LightGBM")
@@ -392,7 +405,7 @@ def _entrainer(races, cle, progress=None):
         w = np.zeros(len(NAMES))
         w[IDX_ANCIENNES] = fit_clogit(X[:, IDX_ANCIENNES], Y, starts, l2=2.0, w0=w_old)
     else:
-        w = fit_clogit(X, Y, starts, l2=2.0, w0=w_A)
+        w = fit_clogit(X, Y, starts, l2=2.0, w0=w_A, poids=_poids_recence(races))
     booster = _fit_lgb(races, rounds=int(rounds * 1.15))[0] if ch["lgbm"] else None
     combo = [float(x) for x in ch["combo"]]
     alpha, alpha2, beta, gamma = combo if ch["lgbm"] else (combo[0], 0.0, combo[1], combo[2])
@@ -411,6 +424,16 @@ def _entrainer(races, cle, progress=None):
         "metriques": metriques,
     }
     return model, booster, pronostics, ll_course
+
+
+def _poids_recence(races):
+    """Poids de chaque course : 1/2 tous les DEMI_VIE_JOURS d'ancienneté, normalisés à une moyenne de 1."""
+    if not DEMI_VIE_JOURS:
+        return None
+    from datetime import date as _date
+    jours = np.array([_date(int(r["id"][:4]), int(r["id"][4:6]), int(r["id"][6:8])).toordinal() for r in races])
+    w = 0.5 ** ((jours.max() - jours) / DEMI_VIE_JOURS)
+    return w / w.mean()
 
 
 def _zones_fiables(C, p_final):

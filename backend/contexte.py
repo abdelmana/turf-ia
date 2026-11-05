@@ -8,6 +8,7 @@ Les chevaux de plat et d'obstacle se croisent : on partage une mémoire « GALOP
 from __future__ import annotations
 
 import math
+import re
 from collections import defaultdict
 from datetime import date
 
@@ -24,6 +25,28 @@ def score_place(place, nb) -> float:
     if place and nb and nb > 1 and place <= nb:
         return 1 - (place - 1) / (nb - 1)
     return 0.0
+
+
+CLASSES_TROT = {l: i for i, l in enumerate("ABCDEFGH", start=1)}       # A = plus haut niveau
+CLASSES_GALOP = {"GROUPE I": 1, "GROUPE II": 2, "GROUPE III": 3, "LISTED": 4}
+
+
+def attributs(course: dict) -> tuple:
+    """(départ autostart ?, piste en sable fibré ?, rang de classe) d'après les conditions de course."""
+    t = (course.get("conditions") or "").upper()
+    entete = re.split(r"\d{1,3}\.\d{3}", t, maxsplit=1)[0]
+    autostart = None
+    classe = None
+    if course.get("groupe") == "TROT":
+        autostart = 1.0 if "AUTOSTART" in t else 0.0
+        m = re.search(r"\bCOURSE\s+([A-H])\b", entete)
+        classe = CLASSES_TROT.get(m.group(1)) if m else None
+    else:
+        m = re.search(r"\bGROUPE\s+(III|II|I)\b", entete)
+        classe = CLASSES_GALOP[f"GROUPE {m.group(1)}"] if m else (4 if "LISTED" in entete else None)
+    psf = 1.0 if ("SABLE" in (course.get("parcours") or "").upper()
+                  or "PSF" in (course.get("terrain_lib") or "").upper()) else 0.0
+    return autostart, psf, classe
 
 
 def classe_terrain(t):
@@ -47,6 +70,7 @@ class Historique:
         jour = date.fromisoformat(course["date"]).toordinal()
         nb = len(partants)
         tclass = classe_terrain(course.get("terrain"))
+        autostart, psf, classe = attributs(course)
         arrivee = {}
         for p in partants:
             place = p.get("place") or 0
@@ -66,7 +90,8 @@ class Historique:
                 continue
             arrivee[ch] = place or 99
             self.chevaux[ch].append((course["id"], jour, course.get("hippodrome"), course.get("distance") or 0,
-                                     course.get("discipline"), tclass, score_place(place, nb), p.get("deferre")))
+                                     course.get("discipline"), tclass, score_place(place, nb), p.get("deferre"),
+                                     autostart, psf, classe, p.get("entraineur")))
             if p.get("driver"):
                 c = self.couples.setdefault((ch, p["driver"]), [0, 0])
                 c[0] += 1
@@ -101,6 +126,7 @@ class Historique:
             "couple": None, "spec_hippo": None, "spec_distance": None, "spec_discipline": None,
             "terrain_aptitude": None, "confrontations": None,
             "deferre4_nouveau": 0.0, "courses_base": math.log1p(len(passe)),
+            "spec_depart": None, "spec_piste": None, "classe_evol": None, "chgt_entraineur": 0.0,
         }
         n, v = self.couples.get((ch, p.get("driver")), (0, 0))
         f["couple"] = (v + PRIOR * 3) / (n + 3)
@@ -122,6 +148,16 @@ class Historique:
             f["terrain_aptitude"] = aptitude(lambda x: x[5] == tclass)
         if p.get("deferre") == D4 and passe[-1][7] != D4:
             f["deferre4_nouveau"] = 1.0
+        autostart, psf, classe = attributs(course)
+        if autostart is not None:
+            f["spec_depart"] = aptitude(lambda x: x[8] == autostart)
+        if course.get("groupe") != "TROT":
+            f["spec_piste"] = aptitude(lambda x: x[9] == psf)
+        classes = [x[10] for x in passe[-3:] if x[10] is not None]
+        if classe is not None and classes:
+            f["classe_evol"] = classe - sum(classes) / len(classes)   # > 0 : course de niveau plus faible
+        if passe[-1][11] and p.get("entraineur") and passe[-1][11] != p.get("entraineur"):
+            f["chgt_entraineur"] = 1.0
 
         pour = contre = 0
         for x in passe[-30:]:
@@ -140,7 +176,8 @@ def historique_depuis_db(db, groupe: str, avant: str) -> Historique:
     groupes = GROUPES_FAMILLE[famille(groupe)]
     marques = ",".join("?" * len(groupes))
     courses = db.query(
-        f"SELECT id, date, hippodrome, distance, discipline, terrain FROM courses WHERE groupe IN ({marques}) "
+        f"SELECT id, date, hippodrome, distance, discipline, terrain, terrain_lib, parcours, conditions, groupe "
+        f"FROM courses WHERE groupe IN ({marques}) "
         "AND date < ? AND arrivee IS NOT NULL ORDER BY heure_depart", (*groupes, avant))
     par_course = defaultdict(list)
     for r in db.query(
