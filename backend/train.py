@@ -20,8 +20,9 @@ from .config import (COTE_MAX, COTE_PLACE_MAX, EV_MIN, EV_MIN_PLACE, MIN_COURSES
 from .contexte import GROUPES_FAMILLE, Historique, famille
 from .features import COURSE_FEATURES, LABELS, NAMES, build_race
 from .ingest import gagnants, places
-from .model import (cotes_place_estimees, fit_clogit, harville, market_probs, niveau_confiance, places_payees,
-                    race_logloss, race_softmax, resume_reference, tendance, x_place)
+from .model import (cotes_place_enjeux, cotes_place_estimees, fit_clogit, harville, market_probs,
+                    niveau_confiance, places_payees, race_logloss, race_softmax, resume_reference, tendance,
+                    x_place)
 
 log = logging.getLogger("train")
 
@@ -83,6 +84,7 @@ def build_dataset(db, groupe, progress=None) -> list[dict]:
             "cotes": race.cotes, "tend": tendance(race.cotes, race.cotes_ref),
             "p_marche": market_probs(race.cotes), "nums": [r["num"] for r in race.runners],
             "div": gagnants(db, c["id"]), "div_place": places(db, c["id"]),
+            "enjeux": (db.get_raw(c["id"], "enjeux_finaux") or {}).get("place"),
         })
     return out
 
@@ -155,16 +157,25 @@ def _fit_place_reg(races):
 
 
 def _backtest_place(races, p_final, lambdas, reg):
-    """Paris simple placé de 1 € sur la période de test, réglés avec les rapports placé réels."""
+    """Paris simple placé de 1 € sur la période de test, réglés avec les rapports placé réels.
+    Cote placé calculée sur les enjeux finaux quand ils sont connus, sinon estimée."""
     st = {k: [0, 0.0, 0] for k in ("favori_ia", "favori_marche", "value")}  # paris, retour, placés
-    erreurs = []
+    erreurs, erreurs_enjeux, avec_enjeux = [], [], 0
     for r, p in zip(races, p_final):
         n = len(p)
         k = places_payees(n)
         if not k or not r["div_place"]:
             continue
         pp = harville(p, 3, *lambdas)[:k].sum(axis=0)
-        cp = cotes_place_estimees(r["cotes"], n, reg)
+        cp_reg = cotes_place_estimees(r["cotes"], n, reg)
+        cp = np.full(n, np.nan)
+        if r.get("enjeux"):
+            cp = cotes_place_enjeux(p, r["cotes"], r["enjeux"], k, "France" if r.get("pays") == "FRA" else "étranger",
+                                    *lambdas, r["nums"])
+        if np.isnan(cp).all():
+            cp = cp_reg
+        else:
+            avec_enjeux += 1
 
         def jouer(cle, i):
             place = 1 <= r["places"][i] <= k
@@ -178,14 +189,20 @@ def _backtest_place(races, p_final, lambdas, reg):
         for i in range(n):
             if np.isnan(cp[i]):
                 continue
-            if 1 <= r["places"][i] <= k and r["nums"][i] in r["div_place"]:
-                erreurs.append(abs(np.log(cp[i] / r["div_place"][r["nums"][i]])))
+            div = r["div_place"].get(r["nums"][i]) if 1 <= r["places"][i] <= k else None
+            if div and div >= 1:
+                if not np.isnan(cp_reg[i]):
+                    erreurs.append(abs(np.log(cp_reg[i] / div)))
+                if r.get("enjeux"):
+                    erreurs_enjeux.append(abs(np.log(cp[i] / div)))
             if pp[i] * cp[i] - 1 >= EV_MIN_PLACE and pp[i] >= P_MIN_PLACE and cp[i] <= COTE_PLACE_MAX:
                 jouer("value", i)
     out = {k: {"paris": v[0], "places": v[2], "retour": round(v[1], 2),
                "reussite": round(v[2] / v[0], 4) if v[0] else None,
                "roi": round((v[1] - v[0]) / v[0], 4) if v[0] else None} for k, v in st.items()}
     out["erreur_cote"] = round(float(np.expm1(np.median(erreurs))), 4) if erreurs else None
+    out["erreur_cote_enjeux"] = round(float(np.expm1(np.median(erreurs_enjeux))), 4) if erreurs_enjeux else None
+    out["courses_avec_enjeux"] = avec_enjeux
     return out
 
 

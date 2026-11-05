@@ -72,6 +72,25 @@ class PMUClient:
             f"{PMU_BASE}/61/programme/{self._d(d)}/R{r}/C{c}/performances-detaillees/pretty"
         )
 
+    async def enjeux(self, d: date, r: int, c: int) -> dict | None:
+        """Masses d'enjeux simple gagnant / placé : {"gagnant"|"place": {"total", "chevaux": {num: mise}}}.
+        Pari national, sinon pari Internet (courses étrangères). Le PMU ne liste que les 12 chevaux
+        les plus joués : le reste de la masse est réparti plus tard entre les autres."""
+        url = f"{PMU_BASE}/1/programme/{self._d(d)}/R{r}/C{c}/combinaisons"
+        for suffixe in ("", "?specialisation=INTERNET"):
+            data = await self._get(url + suffixe)
+            out = {}
+            for x in (data or {}).get("combinaisons") or []:
+                cle = {"SIMPLE_GAGNANT": "gagnant", "SIMPLE_PLACE": "place"}.get(
+                    (x.get("pariType") or "").removeprefix("E_").removesuffix("_INTERNATIONAL"))
+                if cle and x.get("totalEnjeu"):
+                    out[cle] = {"total": x["totalEnjeu"], "type": x["pariType"],
+                                "chevaux": {str(y["combinaison"][0]): y["totalEnjeu"]
+                                            for y in x.get("listeCombinaisons") or [] if y.get("combinaison")}}
+            if "place" in out:
+                return out
+        return None
+
     async def rapports(self, d: date, r: int, c: int):
         url = f"{PMU_BASE}/1/programme/{self._d(d)}/R{r}/C{c}/rapports-definitifs"
         data = await self._get(url)

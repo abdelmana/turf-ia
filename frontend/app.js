@@ -442,11 +442,11 @@ function valueCard(p) {
     ${!p.marche ? `<p class="empty">En attente des cotes.</p>` : `
       <div class="eyebrow" style="margin-bottom:6px">Gagnant</div>
       ${p.value.length ? listeValue(p.value, false) : `<p class="empty" style="padding:2px 0 8px">Aucun cheval sous-coté au gagnant.</p>`}
-      <div class="eyebrow" style="margin:12px 0 6px">Placé</div>
+      <div class="eyebrow" style="margin:12px 0 6px">Placé <span class="pill warn" style="font-size:10px;padding:1px 6px;margin-left:6px" title="Avec la cote placé réelle, la value placé est à l'équilibre au mieux sur l'historique : à suivre, pas à jouer">expérimental</span></div>
       ${!p.places_payees ? `<p class="empty" style="padding:2px 0">Pas de placé sur cette course (moins de 4 partants).</p>`
         : !p.cote_place_estimee ? `<p class="empty" style="padding:2px 0">Cote placé estimée disponible après le prochain entraînement.</p>`
           : vp.length ? listeValue(vp, true) : `<p class="empty" style="padding:2px 0">Aucun cheval sous-coté au placé.</p>`}`}
-    <p class="muted" style="font-size:12px;margin:12px 0 0">Value = probabilité IA × cote − 1. La cote placé n'est pas publiée avant le départ : elle est estimée (~). Mise = ¼ Kelly sur 1 000 €, plafonnée à 5 %.</p>
+    <p class="muted" style="font-size:12px;margin:12px 0 0">Value = probabilité IA × cote − 1. Cote placé ${p.cote_place_source === "enjeux" ? "<b>calculée sur les enjeux PMU</b> (fiable à ±9 % environ)" : "<b>estimée</b> depuis la cote gagnant ; elle sera calculée sur les enjeux PMU dans les 30 min avant le départ"}. Mise = ¼ Kelly sur 1 000 €, plafonnée à 5 %.</p>
   </section>`;
 }
 
@@ -604,7 +604,7 @@ function tableCard() {
         <div class="row ia"><span class="bar ia"><i style="width:${(h.p_final / maxP) * 100}%"></i></span><span>${pct(h.p_final)}</span></div>
         <div class="row"><span class="bar br"><i style="width:${Math.min(1, h.p_modele / maxP) * 100}%"></i></span><span>${pct(h.p_modele)}</span></div>
       </div></td>
-      <td class="r tabular">${p.places_payees ? `${pct(h.p_place, 0)}${h.cote_place ? `<div class="muted" style="font-size:11px">cote ~${fr(h.cote_place, 1)}</div>` : ""}` : "–"}</td>
+      <td class="r tabular">${p.places_payees ? `${pct(h.p_place, 0)}${h.cote_place ? `<div class="muted" style="font-size:11px" title="${p.cote_place_source === "enjeux" ? "Cote placé calculée sur les enjeux PMU" : "Cote placé estimée depuis la cote gagnant"}">cote ${p.cote_place_source === "enjeux" ? "" : "~"}${fr(h.cote_place, 1)}</div>` : ""}` : "–"}</td>
       <td class="r tabular">${h.ev_place == null ? "–" : `<span class="${h.ev_place > 0 ? "ev-pos" : "ev-neg"}">${signe(h.ev_place)}</span>`}</td>
       <td class="r tabular">${h.ev == null ? "–" : `<span class="${h.ev > 0 ? "ev-pos" : "ev-neg"}">${signe(h.ev)}</span>`}</td>
       <td class="r tabular">${[p.value.some((v) => v.num === h.num) ? `G ${euros(h.mise, 0)}` : "", (p.value_place || []).some((v) => v.num === h.num) ? `P ${euros(h.mise_place, 0)}` : ""].filter(Boolean).join("<br>") || "–"}</td>
@@ -678,7 +678,7 @@ function renderFiche() {
       <div><span>Marché</span><b>${pct(h.p_marche)}</b></div>
       <div><span>IA brute</span><b>${pct(h.p_modele)}</b></div>
       <div><span>Placé</span><b>${p.places_payees ? pct(h.p_place) : "–"}</b></div>
-      <div><span>Cote placé (est.)</span><b>${h.cote_place ? `~${fr(h.cote_place, 1)}` : "–"}</b></div>
+      <div><span>Cote placé ${p.cote_place_source === "enjeux" ? "(enjeux)" : "(estimée)"}</span><b>${h.cote_place ? `${p.cote_place_source === "enjeux" ? "" : "~"}${fr(h.cote_place, 1)}` : "–"}</b></div>
       <div><span>Value placé</span><b class="${h.ev_place > 0 ? "ev-pos" : ""}">${signe(h.ev_place)}</b></div>
       <div><span>Cote</span><b>${h.cote ? fr(h.cote, 1) : "–"}</b></div>
       <div><span>Value</span><b class="${h.ev > 0 ? "ev-pos" : ""}">${signe(h.ev)}</b></div>

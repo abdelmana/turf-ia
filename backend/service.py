@@ -74,7 +74,7 @@ class Service:
         if race is None:
             return None
         model = self.models.pour_course(c)
-        pred = predict(model, race, c, self.models.booster(model))
+        pred = predict(model, race, c, self.models.booster(model), self.db.get_raw(cid, "enjeux"))
         pred["retrospectif"] = ingest.est_finie(c)
         self.db.execute(
             "INSERT OR REPLACE INTO predictions(course_id, ts, resume, data) VALUES (?,?,?,?)",
@@ -128,6 +128,11 @@ class Service:
             pf = await self.pmu.performances(d, r, k)
             if pf:
                 self.db.put_raw(cid, "perfs", pf, ingest.now_ms())
+        # masses d'enjeux : 30 dernières minutes avant le départ (cote placé exacte au moment de jouer)
+        if not ingest.est_finie(c) and (c["heure_depart"] or 0) - ingest.now_ms() <= 30 * 60_000:
+            e = await self.pmu.enjeux(d, r, k)
+            if e:
+                self.db.put_raw(cid, "enjeux", e, ingest.now_ms())
         if ingest.est_finie(c) and self.prediction(cid):
             return None  # on garde le pronostic d'avant-course
         # construit la mémoire des courses hors de la boucle asyncio (quelques secondes, une fois par jour)
@@ -180,6 +185,10 @@ class Service:
         if parts:
             ingest.store_participants(self.db, cid, parts)
         annulee = c["categorie_statut"] == "ANNULEE"
+        if not self.db.has_raw(cid, "enjeux_finaux"):
+            e = await self.pmu.enjeux(d, r, k)
+            if e:
+                self.db.put_raw(cid, "enjeux_finaux", e, ingest.now_ms())
         if not annulee:
             rapports = await self.pmu.rapports(d, r, k)
             if not ingest.store_rapports(self.db, cid, rapports):
@@ -241,8 +250,11 @@ class Service:
 
     async def _historique_course(self, cid):
         d, r, k = ingest.parse_id(cid)
-        parts, perfs, rapports = await asyncio.gather(
-            self.pmu.participants(d, r, k), self.pmu.performances(d, r, k), self.pmu.rapports(d, r, k))
+        parts, perfs, rapports, enjeux = await asyncio.gather(
+            self.pmu.participants(d, r, k), self.pmu.performances(d, r, k), self.pmu.rapports(d, r, k),
+            self.pmu.enjeux(d, r, k))
+        if enjeux:
+            self.db.put_raw(cid, "enjeux_finaux", enjeux, ingest.now_ms())
         if parts:
             ingest.store_participants(self.db, cid, parts)
         self.db.put_raw(cid, "perfs", perfs or {}, ingest.now_ms())
@@ -311,6 +323,24 @@ class Service:
             parts = await self.pmu.participants(d, r, k)
             if parts:
                 ingest.store_participants(self.db, cid, parts)
+
+        for i in range(0, len(ids), 20):
+            await asyncio.gather(*(une(cid) for cid in ids[i:i + 20]))
+            if progress:
+                progress(min(i + 20, len(ids)), len(ids))
+        return len(ids)
+
+    async def completer_enjeux(self, jours: int, progress=None) -> int:
+        """Masses d'enjeux finales des courses terminées des `jours` derniers jours (backtest du placé)."""
+        debut = (date.today() - timedelta(days=jours)).isoformat()
+        ids = [r["id"] for r in self.db.query(
+            "SELECT c.id FROM courses c WHERE c.arrivee IS NOT NULL AND c.date >= ? AND NOT EXISTS "
+            "(SELECT 1 FROM raw r WHERE r.course_id=c.id AND r.kind='enjeux_finaux')", (debut,))]
+
+        async def une(cid):
+            e = await self.pmu.enjeux(*ingest.parse_id(cid))
+            if e:
+                self.db.put_raw(cid, "enjeux_finaux", e, ingest.now_ms())
 
         for i in range(0, len(ids), 20):
             await asyncio.gather(*(une(cid) for cid in ids[i:i + 20]))

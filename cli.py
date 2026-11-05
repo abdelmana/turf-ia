@@ -36,6 +36,13 @@ async def cotes():
     await svc.pmu.close()
 
 
+async def enjeux(jours):
+    svc = Service()
+    n = await svc.completer_enjeux(jours, lambda i, n: print(f"\r{i}/{n} courses", end="", flush=True))
+    print(f"\n{n} courses complétées")
+    await svc.pmu.close()
+
+
 async def rapports():
     svc = Service()
     n = await svc.completer_rapports(lambda i, n: print(f"\r{i}/{n} courses", end="", flush=True))
@@ -72,6 +79,8 @@ if __name__ == "__main__":
     sub.add_parser("cotes", help="complète les cotes manquantes (courses étrangères)")
     sub.add_parser("migrer", help="complète id_cheval / deferre des partants déjà en base")
     sub.add_parser("rapports", help="complète les rapports manquants (courses étrangères)")
+    en = sub.add_parser("enjeux", help="masses d'enjeux finales des courses passées (backtest du placé)")
+    en.add_argument("--jours", type=int, default=160)
     a = p.parse_args()
     if a.cmd == "migrer":
         print(f"{Service().migrer_partants()} courses migrées")
@@ -81,5 +90,7 @@ if __name__ == "__main__":
         asyncio.run(cotes())
     elif a.cmd == "rapports":
         asyncio.run(rapports())
+    elif a.cmd == "enjeux":
+        asyncio.run(enjeux(a.jours))
     else:
         entrainement(a.machine)

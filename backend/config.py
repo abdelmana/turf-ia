@@ -31,9 +31,11 @@ EV_MIN = 0.05                 # value gagnant : espérance ≥ +5 %
 P_MIN = 0.15                  # ... sur des chevaux d'au moins 15 % de chances
 COTE_MAX = 10.0
 # Placé : cote estimée (le PMU ne publie pas de cote placé avant le départ)
-EV_MIN_PLACE = 0.20
+# Avec la cote placé calculée sur les enjeux (exacte), la value placé est à l'équilibre au mieux :
+# l'avantage de l'IA ne couvre pas le prélèvement de 15,6 %. Réglage le plus stable mesuré, expérimental.
+EV_MIN_PLACE = 0.04
 P_MIN_PLACE = 0.25
-COTE_PLACE_MAX = 2.5
+COTE_PLACE_MAX = 1.8
 # Ancienne règle, suivie en parallèle dans les paris simulés pour comparaison
 ANCIEN_EV_MIN, ANCIEN_P_MIN, ANCIEN_COTE_MAX = 0.10, 0.03, 40.0
 ANCIEN_EV_MIN_PLACE, ANCIEN_P_MIN_PLACE, ANCIEN_COTE_PLACE_MAX = 0.08, 0.25, 10.0
