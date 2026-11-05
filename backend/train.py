@@ -77,7 +77,7 @@ def build_dataset(db, groupe, progress=None) -> list[dict]:
         if y.sum() == 0:
             continue
         out.append({
-            "id": c["id"], "discipline": c["discipline"], "X": race.X, "L": race.matrice_lgbm(),
+            "id": c["id"], "discipline": c["discipline"], "pays": c["pays"], "X": race.X, "L": race.matrice_lgbm(),
             "y": y / y.sum(), "places": race.places,
             "rel": np.select([race.places == 1, race.places == 2, race.places == 3], [3, 2, 1], 0),
             "cotes": race.cotes, "tend": tendance(race.cotes, race.cotes_ref),
@@ -358,6 +358,7 @@ def _entrainer(races, cle, progress=None):
         "final_anciennes_variables": res["anciennes"]["p"],
     }, lambdas)
     metriques["configuration"] = choix
+    zones = _zones_fiables(C, ch["p"])
     metriques["place"] = _backtest_place(C, ch["p"], lambdas, reg_ab)
     # correction des places gardée seulement si elle améliore la période de test
     pl = metriques["places"]
@@ -387,11 +388,29 @@ def _entrainer(races, cle, progress=None):
         "lambda2": lambdas[0], "lambda3": lambdas[1],
         "place_reg": _fit_place_reg(races),
         "periode": {"debut": races[0]["id"][:8], "fin": races[-1]["id"][:8], "courses": n},
+        "zones": zones,
         "lgbm_arbres": int(rounds * 1.15) if booster else None,
         "importance_lgbm": _importance(booster) if booster else [],
         "metriques": metriques,
     }
     return model, booster, pronostics, ll_course
+
+
+def _zones_fiables(C, p_final):
+    """Écart de log-loss avec le marché, France et étranger séparément, sur chaque moitié de C.
+    Une zone est « fiable » si l'IA y bat le marché sur les deux moitiés (au moins 80 courses chacune)."""
+    par_zone = defaultdict(list)
+    for r, p in zip(C, p_final):
+        ll_m = -np.log(max(float((r["y"] * r["p_marche"]).sum()), 1e-15))
+        ll_f = -np.log(max(float((r["y"] * p).sum()), 1e-15))
+        par_zone["France" if r.get("pays") == "FRA" else "étranger"].append(ll_m - ll_f)
+    out = {}
+    for z, ecarts in par_zone.items():
+        h = len(ecarts) // 2
+        g1, g2 = (float(np.mean(x)) if x else 0.0 for x in (ecarts[:h], ecarts[h:]))
+        out[z] = {"courses": len(ecarts), "ecart": round(float(np.mean(ecarts)), 4), "ecart_c1": round(g1, 4),
+                  "ecart_c2": round(g2, 4), "fiable": h >= 80 and g1 > 0 and g2 > 0}
+    return out
 
 
 def _avec_historique(store, cle, model):

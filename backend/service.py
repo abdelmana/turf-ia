@@ -159,11 +159,15 @@ class Service:
             rows.append((cid, top["num"], "FAVORI_IA_PLACE", pred["groupe"], 1.0, top.get("cote_place"),
                          top["p_place"], top.get("ev_place"), ts))
         # Paris value uniquement si le modèle bat le marché hors échantillon.
+        jeux = []
         if pred["modele"].get("fiable"):
-            for type_, liste in (("VALUE", pred["value"]), ("VALUE_PLACE", pred.get("value_place") or [])):
-                for v in liste:
-                    rows.append((cid, v["num"], type_, pred["groupe"], max(v["mise"], 1.0), v["cote"],
-                                 v["p"], v["ev"], ts))
+            jeux += [("VALUE", pred["value"]), ("VALUE_PLACE", pred.get("value_place") or [])]
+        if pred["modele"].get("fiable_global"):  # ancienne règle, suivie en parallèle
+            jeux += [("VALUE_V1", pred.get("value_v1") or []), ("VALUE_PLACE_V1", pred.get("value_place_v1") or [])]
+        for type_, liste in jeux:
+            for v in liste:
+                rows.append((cid, v["num"], type_, pred["groupe"], max(v["mise"], 1.0), v["cote"],
+                             v["p"], v["ev"], ts))
         self.db.executemany(
             "INSERT OR IGNORE INTO paris(course_id, num, type, groupe, mise, cote, p, ev, ts) "
             "VALUES (?,?,?,?,?,?,?,?,?)", rows)

@@ -25,13 +25,21 @@ SNAPSHOT_MINUTES = 2          # pronostic figé (et paris simulés) à H-2 min
 BANKROLL = 1000.0
 KELLY_FRACTION = 0.25
 KELLY_PLAFOND = 0.05          # jamais plus de 5 % de la bankroll sur un cheval
-EV_MIN = 0.10                 # espérance minimale : +10 %
-P_MIN = 0.03
-COTE_MAX = 40.0
+# Seuils choisis sur la 1re moitié de la période de test et vérifiés sur la 2e (analyse du 2026-11-05) :
+# on écarte les gros outsiders, trop aléatoires, et on exige une value placé nette.
+EV_MIN = 0.05                 # value gagnant : espérance ≥ +5 %
+P_MIN = 0.15                  # ... sur des chevaux d'au moins 15 % de chances
+COTE_MAX = 10.0
 # Placé : cote estimée (le PMU ne publie pas de cote placé avant le départ)
-EV_MIN_PLACE = 0.08
+EV_MIN_PLACE = 0.20
 P_MIN_PLACE = 0.25
-COTE_PLACE_MAX = 10.0
+COTE_PLACE_MAX = 2.5
+# Ancienne règle, suivie en parallèle dans les paris simulés pour comparaison
+ANCIEN_EV_MIN, ANCIEN_P_MIN, ANCIEN_COTE_MAX = 0.10, 0.03, 40.0
+ANCIEN_EV_MIN_PLACE, ANCIEN_P_MIN_PLACE, ANCIEN_COTE_PLACE_MAX = 0.08, 0.25, 10.0
+# Confiance : probabilité du favori IA (Forte ≈ 49 % de victoires, Moyenne ≈ 32 %, Ouverte ≈ 22 %)
+CONFIANCE_FORTE = 0.40
+CONFIANCE_MOYENNE = 0.27
 
 # Entraînement
 MIN_COURSES_ENTRAINEMENT = 300

@@ -229,7 +229,7 @@ def performance():
     paris = svc.db.query("SELECT p.*, c.date, c.hippodrome, c.libelle, c.heure_depart FROM paris p "
                          "JOIN courses c ON c.id=p.course_id ORDER BY p.ts")
     bilan = {}
-    for t in ("FAVORI_IA", "VALUE", "FAVORI_IA_PLACE", "VALUE_PLACE"):
+    for t in ("FAVORI_IA", "VALUE", "FAVORI_IA_PLACE", "VALUE_PLACE", "VALUE_V1", "VALUE_PLACE_V1"):
         sel = [p for p in paris if p["type"] == t and p["statut"] != "EN_COURS"]
         mises = sum(p["mise"] for p in sel)
         retour = sum(p["retour"] or 0 for p in sel)

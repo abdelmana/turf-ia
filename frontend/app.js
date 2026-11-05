@@ -396,7 +396,7 @@ function identiteCourse(c, p) {
     ${item("Allocation", euros(c.montant, 0), k.premier_prix ? `1er : ${euros(k.premier_prix, 0)}` : "")}
     ${item("Partants", String(c.nb_partants ?? "?"), p?.places_payees ? `${p.places_payees} places payées` : "")}
     ${k.paris?.length ? item("Paris proposés", Object.keys(NOMS_PARIS).filter((x) => x !== "REPORT_PLUS" && k.paris.some((y) => y.replace(/^E_/, "") === x)).map((x) => esc(NOMS_PARIS[x])).join(" · "), k.paris.some((x) => x.startsWith("E_")) ? "dont paris Internet (E.)" : "", "large") : ""}
-    ${p ? item(`IA en ${esc((k.discipline_nom || "").toLowerCase().startsWith("trot") ? "trot" : (GROUPE[c.groupe] || "").toLowerCase())}`, p.modele.fiable ? "Bat le marché" : "Ne bat pas le marché", p.modele.fiable ? `modèle ${esc((p.modele.cle || "").toLowerCase())}` : "value bets indicatifs", p.modele.fiable ? "" : "etr") : ""}
+    ${p ? item(`IA en ${esc((k.discipline_nom || "").toLowerCase().startsWith("trot") ? "trot" : (GROUPE[c.groupe] || "").toLowerCase())} · ${esc(p.modele.zone || (k.france ? "France" : "étranger"))}`, p.modele.fiable ? "Bat le marché" : "Ne bat pas le marché", p.modele.zone_info ? `écart ${p.modele.zone_info.ecart > 0 ? "+" : ""}${fr(p.modele.zone_info.ecart, 4)} sur ${p.modele.zone_info.courses} courses${p.modele.fiable ? "" : " · value non jouée"}` : (p.modele.fiable ? "" : "value non jouée"), p.modele.fiable ? "" : "etr") : ""}
   </div>
   ${c.conditions ? `<details class="conditions-txt"><summary>Conditions complètes de la course</summary><p>${esc(c.conditions)}</p></details>` : ""}`;
 }
@@ -972,7 +972,8 @@ const tile = (label, value, hint = "", cls = "") =>
   `<div class="card tile"><span class="label">${label}</span><span class="value ${cls}">${value}</span><span class="hint">${hint}</span></div>`;
 const cls = (x) => (!x ? "" : x > 0 ? "pos" : "neg");
 
-const LIB_PARI = { FAVORI_IA: "Favori IA gagnant", VALUE: "Value gagnant", FAVORI_IA_PLACE: "Favori IA placé", VALUE_PLACE: "Value placé" };
+const LIB_PARI = { FAVORI_IA: "Favori IA gagnant", VALUE: "Value gagnant", FAVORI_IA_PLACE: "Favori IA placé", VALUE_PLACE: "Value placé",
+  VALUE_V1: "Value gagnant · ancienne règle", VALUE_PLACE_V1: "Value placé · ancienne règle" };
 
 async function renderPerformance() {
   const main = $("#main");
@@ -1015,7 +1016,8 @@ function dessinerPerformance() {
     </div>
     <section class="card" style="margin-bottom:16px"><div class="card-head"><h2>Bilan des paris simulés</h2><span class="muted" style="font-size:12px">favori : 1 € par course · value : ¼ Kelly sur 1 000 €</span></div>
       <div style="overflow-x:auto"><table class="simple"><thead><tr><th>Pari</th><th class="r">Réglés</th><th class="r">En cours</th><th class="r">Réussite</th><th class="r">Misé</th><th class="r">Retour</th><th class="r">Bénéfice</th><th class="r">ROI</th></tr></thead>
-      <tbody>${["FAVORI_IA", "FAVORI_IA_PLACE", "VALUE", "VALUE_PLACE"].map(ligneBilan).join("")}</tbody></table></div>
+      <tbody>${["FAVORI_IA", "FAVORI_IA_PLACE", "VALUE", "VALUE_PLACE", "VALUE_V1", "VALUE_PLACE_V1"].filter((t) => b[t]).map(ligneBilan).join("")}</tbody></table></div>
+      <p class="muted" style="font-size:12px;margin:10px 0 0">« Ancienne règle » : seuils d'avant le 5 novembre (value ≥ +10 %, cote ≤ 40 ; placé ≥ +8 %), suivis en parallèle pour vérifier que les nouveaux seuils font mieux en conditions réelles.</p>
       <p class="muted" style="font-size:12px;margin:10px 0 0">Le PMU ne publie pas de cote placé avant le départ : la value placé repose sur une cote placé <b>estimée</b> à partir de la cote gagnant, apprise sur l'historique des rapports placé. Le règlement, lui, utilise toujours le rapport officiel.</p></section>
     <div class="grid cols-2" style="grid-template-columns:minmax(0,1fr) minmax(0,1.6fr)">
       <section class="card"><div class="card-head"><h2>Par discipline</h2><span class="muted" style="font-size:12px">ROI</span></div>

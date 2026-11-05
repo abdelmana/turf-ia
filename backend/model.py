@@ -14,8 +14,9 @@ import time
 
 import numpy as np
 
-from .config import (COTE_MAX, COTE_PLACE_MAX, EV_MIN, EV_MIN_PLACE, GROUPES, KELLY_FRACTION, KELLY_PLAFOND,
-                     MODELS_DIR, P_MIN_PLACE,
+from .config import (ANCIEN_COTE_MAX, ANCIEN_COTE_PLACE_MAX, ANCIEN_EV_MIN, ANCIEN_EV_MIN_PLACE, ANCIEN_P_MIN,
+                     ANCIEN_P_MIN_PLACE, CONFIANCE_FORTE, CONFIANCE_MOYENNE, COTE_MAX, COTE_PLACE_MAX, EV_MIN,
+                     EV_MIN_PLACE, GROUPES, KELLY_FRACTION, KELLY_PLAFOND, MODELS_DIR, P_MIN_PLACE,
                      P_MIN, BANKROLL)
 from .features import LABELS, NAMES, Race
 
@@ -233,12 +234,27 @@ def weight_vector(model) -> np.ndarray:
 # ---------------------------------------------------------------- prédiction
 def niveau_confiance(p_sorted):
     p1 = p_sorted[0]
-    ecart = p1 - (p_sorted[1] if len(p_sorted) > 1 else 0)
-    if p1 >= 0.35 and ecart >= 0.12:
+    if p1 >= CONFIANCE_FORTE:
         return "Forte"
-    if p1 >= 0.22:
+    if p1 >= CONFIANCE_MOYENNE:
         return "Moyenne"
     return "Ouverte"
+
+
+def zone_de(course) -> str:
+    return "France" if course.get("pays") == "FRA" else "étranger"
+
+
+def modele_fiable(model, course) -> tuple[bool, dict | None]:
+    """La value n'est jouée que si l'IA bat le marché dans cette zone (France / étranger),
+    sur les deux moitiés de la période de test. Repli : écart global (anciens modèles)."""
+    if not model.get("entraine"):
+        return False, None
+    zones = model.get("zones")
+    if zones:
+        z = zones.get(zone_de(course))
+        return bool(z and z.get("fiable")), z
+    return (model.get("metriques") or {}).get("gain_vs_marche", 0) > 0, None
 
 
 def scores_modele(model: dict, race: Race, booster=None):
@@ -268,7 +284,7 @@ def predict(model: dict, race: Race, course: dict, booster=None) -> dict:
     c_place = cotes_place_estimees(race.cotes, n, model.get("place_reg"))
     contrib = race.X * w
 
-    partants, value, value_place = [], [], []
+    partants, value, value_place, value_v1, value_place_v1 = [], [], [], [], []
     ordre = np.argsort(-p_final)
     rang = np.empty(n, dtype=int)
     rang[ordre] = np.arange(1, n + 1)
@@ -308,12 +324,22 @@ def predict(model: dict, race: Race, course: dict, booster=None) -> dict:
                 and p_place[i] >= P_MIN_PLACE and cp <= COTE_PLACE_MAX):
             value_place.append({"num": r["num"], "nom": r["nom"], "cote": d["cote_place"],
                                 "p": d["p_place"], "ev": d["ev_place"], "mise": d["mise_place"]})
+        # ancienne règle (suivi en parallèle uniquement)
+        if p_marche is not None and ev is not None and ev >= ANCIEN_EV_MIN and p_final[i] >= ANCIEN_P_MIN \
+                and cote <= ANCIEN_COTE_MAX:
+            value_v1.append({"num": r["num"], "nom": r["nom"], "cote": cote, "p": d["p_final"], "ev": d["ev"],
+                             "mise": d["mise"]})
+        if p_marche is not None and ev_place is not None and ev_place >= ANCIEN_EV_MIN_PLACE \
+                and p_place[i] >= ANCIEN_P_MIN_PLACE and cp <= ANCIEN_COTE_PLACE_MAX:
+            value_place_v1.append({"num": r["num"], "nom": r["nom"], "cote": d["cote_place"], "p": d["p_place"],
+                                   "ev": d["ev_place"], "mise": d["mise_place"]})
         if (p_marche is not None and ev is not None and ev >= EV_MIN
                 and p_final[i] >= P_MIN and cote <= COTE_MAX):
             value.append({"num": r["num"], "nom": r["nom"], "cote": cote,
                           "p": d["p_final"], "ev": d["ev"], "mise": d["mise"]})
     value.sort(key=lambda v: -v["ev"])
     value_place.sort(key=lambda v: -v["ev"])
+    fiable, zone_info = modele_fiable(model, course)
     p_tri = p_final[ordre]
     return {
         "course_id": course["id"],
@@ -321,8 +347,9 @@ def predict(model: dict, race: Race, course: dict, booster=None) -> dict:
         "groupe": course.get("groupe"),
         "modele": {"entraine": bool(model.get("entraine")), "date": model.get("date"),
                    "cle": model.get("cle", model.get("groupe")), "lgbm": booster is not None,
-                   # fiable = bat le marché hors échantillon : seule condition pour jouer la value
-                   "fiable": bool(model.get("entraine"))
+                   # fiable = bat le marché hors échantillon dans cette zone : condition pour jouer la value
+                   "fiable": fiable, "zone": zone_de(course), "zone_info": zone_info,
+                   "fiable_global": bool(model.get("entraine"))
                    and (model.get("metriques") or {}).get("gain_vs_marche", 0) > 0},
         "marche": p_marche is not None,
         "places_payees": nb_places,
@@ -331,6 +358,7 @@ def predict(model: dict, race: Race, course: dict, booster=None) -> dict:
         "pronostic": [race.runners[i]["num"] for i in ordre],
         "value": value,
         "value_place": value_place,
+        "value_v1": value_v1, "value_place_v1": value_place_v1,
         "cote_place_estimee": model.get("place_reg") is not None,
         "confiance": {"niveau": niveau_confiance(p_tri), "p1": round(float(p_tri[0]), 4),
                       "ecart": round(float(p_tri[0] - (p_tri[1] if n > 1 else 0)), 4)},
