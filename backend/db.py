@@ -66,6 +66,14 @@ CREATE TABLE IF NOT EXISTS cotes (
 );
 CREATE INDEX IF NOT EXISTS ix_cotes ON cotes(course_id, ts);
 
+CREATE TABLE IF NOT EXISTS cotes_web (
+    course_id TEXT,
+    num INTEGER,
+    ts INTEGER,
+    cote REAL
+);
+CREATE INDEX IF NOT EXISTS ix_cotes_web ON cotes_web(course_id, ts);
+
 CREATE TABLE IF NOT EXISTS predictions (
     course_id TEXT PRIMARY KEY,
     ts INTEGER,

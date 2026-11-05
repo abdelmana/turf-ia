@@ -10,7 +10,7 @@ from fastapi.responses import HTMLResponse
 from fastapi.staticfiles import StaticFiles
 
 from . import ingest
-from .config import BANKROLL, EV_MIN, FRONTEND_DIR, GROUPES, KELLY_FRACTION
+from .config import BANKROLL, EV_MIN, FRONTEND_DIR, GROUPES, KELLY_FRACTION, POOL_JOUEUR
 from .caracteristiques import caracteristiques
 from .features import LABELS
 from .model import resume_figee
@@ -152,9 +152,9 @@ def resultats(debut: str, fin: str):
             "ON c.id=r.course_id WHERE c.date BETWEEN ? AND ? AND r.type IN ('SIMPLE_GAGNANT','SIMPLE_PLACE',"
             "'SIMPLE_GAGNANT_INTERNATIONAL','SIMPLE_PLACE_INTERNATIONAL','E_SIMPLE_GAGNANT','E_SIMPLE_PLACE')",
             periode):
-        # national > international > Internet (courses étrangères)
+        # le pari du joueur l'emporte (Internet pour l'application PMU), voir ingest.types_rapport
         type_ = r["type"].removeprefix("E_").removesuffix("_INTERNATIONAL")
-        rang = 2 if r["type"] == type_ else 1 if r["type"].endswith("_INTERNATIONAL") else 0
+        rang = ingest.types_rapport(type_).index(r["type"])
         par_type = rapports.setdefault(r["course_id"], {}).setdefault(type_, {})
         if rang >= par_type.get("_rang_" + r["combinaison"], -1):
             par_type[r["combinaison"]] = r["dividende"]
@@ -273,7 +273,7 @@ def performance():
                     calib[k][1] += p["p_final"]
                     calib[k][2] += p["num"] == arrivee[0]
     return {
-        "bankroll": BANKROLL, "kelly": KELLY_FRACTION, "ev_min": EV_MIN,
+        "bankroll": BANKROLL, "kelly": KELLY_FRACTION, "ev_min": EV_MIN, "pool": POOL_JOUEUR,
         "bilan": bilan,
         "pronostics": {"courses": n, "top1": round(top1 / n, 4) if n else None,
                        "top3": round(top3 / n, 4) if n else None},

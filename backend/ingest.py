@@ -109,7 +109,10 @@ def store_participants(db, cid: str, payload: dict):
     dernieres = {r["num"]: r["cote"] for r in db.query(
         "SELECT num, cote FROM cotes c WHERE course_id=? AND ts=(SELECT MAX(ts) FROM cotes "
         "WHERE course_id=c.course_id AND num=c.num)", (cid,))}
-    partants, cotes = [], []
+    dernieres_web = {r["num"]: r["cote"] for r in db.query(
+        "SELECT num, cote FROM cotes_web c WHERE course_id=? AND ts=(SELECT MAX(ts) FROM cotes_web "
+        "WHERE course_id=c.course_id AND num=c.num)", (cid,))}
+    partants, cotes, cotes_web = [], [], []
     for p in payload.get("participants") or []:
         num = p.get("numPmu")
         cote = _cote(p.get("dernierRapportDirect"))
@@ -118,6 +121,9 @@ def store_participants(db, cid: str, payload: dict):
                          p.get("ordreArrivee"), p.get("idCheval") or p.get("nom"), p.get("deferre")))
         if cote and dernieres.get(num) != cote and p.get("statut") == "PARTANT":
             cotes.append((cid, num, ts, cote))
+        web = p.get("coteWeb")
+        if web and dernieres_web.get(num) != web and p.get("statut") == "PARTANT":
+            cotes_web.append((cid, num, ts, float(web)))
     db.executemany(
         "INSERT INTO partants(course_id, num, nom, statut, driver, entraineur, cote, cote_ref, place, "
         "id_cheval, deferre) VALUES (?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(course_id, num) DO UPDATE SET "
@@ -126,6 +132,8 @@ def store_participants(db, cid: str, payload: dict):
         "id_cheval=excluded.id_cheval, deferre=excluded.deferre", partants)
     if cotes:
         db.executemany("INSERT INTO cotes(course_id, num, ts, cote) VALUES (?,?,?,?)", cotes)
+    if cotes_web:
+        db.executemany("INSERT INTO cotes_web(course_id, num, ts, cote) VALUES (?,?,?,?)", cotes_web)
 
 
 def store_rapports(db, cid: str, rapports: list | None):
@@ -144,8 +152,33 @@ def store_rapports(db, cid: str, rapports: list | None):
 
 
 def types_rapport(type_pari: str) -> list[str]:
-    """Du moins prioritaire au plus prioritaire : Internet, international, national."""
+    """Du moins prioritaire au plus prioritaire. Le pari du joueur (POOL_JOUEUR) passe en dernier,
+    donc l'emporte : Internet pour l'application PMU."""
+    from .config import POOL_JOUEUR
+    if POOL_JOUEUR == "INTERNET":
+        return [f"{type_pari}_INTERNATIONAL", type_pari, f"E_{type_pari}"]
     return [f"E_{type_pari}", f"{type_pari}_INTERNATIONAL", type_pari]
+
+
+def pool_place(enjeux: dict | None) -> dict | None:
+    """Masse simple placé du pari du joueur (Internet si disponible), formats ancien et nouveau."""
+    from .config import POOL_JOUEUR
+    if not enjeux:
+        return None
+    if "place" in enjeux:  # ancien format (une seule masse)
+        return enjeux["place"]
+    ordre = ("internet", "national") if POOL_JOUEUR == "INTERNET" else ("national", "internet")
+    for pool in ordre:
+        if (enjeux.get(pool) or {}).get("place"):
+            return enjeux[pool]["place"]
+    return None
+
+
+def prelevement_place(pool: dict, pays: str | None) -> float:
+    from .config import PRELEVEMENT_PLACE
+    if pays != "FRA":
+        return PRELEVEMENT_PLACE["ETRANGER"]
+    return PRELEVEMENT_PLACE["INTERNET_FRA" if (pool.get("type") or "").startswith("E_") else "NATIONAL_FRA"]
 
 
 def dividendes(db, cid: str, type_pari: str) -> dict[int, float]:

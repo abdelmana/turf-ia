@@ -330,6 +330,30 @@ class Service:
                 progress(min(i + 20, len(ids)), len(ids))
         return len(ids)
 
+    async def completer_internet(self, jours: int, progress=None) -> int:
+        """Courses françaises terminées des `jours` derniers jours : cotes, enjeux et rapports du pari
+        Internet (celui de l'application PMU), pour un backtest dans les conditions réelles du joueur."""
+        debut = (date.today() - timedelta(days=jours)).isoformat()
+        ids = [r["id"] for r in self.db.query(
+            "SELECT c.id FROM courses c WHERE c.arrivee IS NOT NULL AND c.pays='FRA' AND c.date >= ? AND NOT EXISTS "
+            "(SELECT 1 FROM rapports r WHERE r.course_id=c.id AND r.type='E_SIMPLE_GAGNANT')", (debut,))]
+
+        async def une(cid):
+            d, r, k = ingest.parse_id(cid)
+            parts, rapports, enjeux = await asyncio.gather(
+                self.pmu.participants(d, r, k), self.pmu.rapports(d, r, k), self.pmu.enjeux(d, r, k))
+            if parts:
+                self.db.put_raw(cid, "participants", parts, ingest.now_ms())
+            ingest.store_rapports(self.db, cid, rapports)
+            if enjeux:
+                self.db.put_raw(cid, "enjeux_finaux", enjeux, ingest.now_ms())
+
+        for i in range(0, len(ids), 12):
+            await asyncio.gather(*(une(cid) for cid in ids[i:i + 12]))
+            if progress:
+                progress(min(i + 12, len(ids)), len(ids))
+        return len(ids)
+
     async def completer_enjeux(self, jours: int, progress=None) -> int:
         """Masses d'enjeux finales des courses terminées des `jours` derniers jours (backtest du placé)."""
         debut = (date.today() - timedelta(days=jours)).isoformat()

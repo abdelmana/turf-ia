@@ -163,6 +163,9 @@ def x_place(cote, n):
                             np.full_like(lc, np.log(n))])
 
 
+from .ingest import pool_place, prelevement_place  # noqa: E402
+
+
 def cotes_place_estimees(cotes, n, reg):
     """Rapport placé attendu pour 1 € si le cheval est placé, estimé à partir de sa cote gagnant.
     Régression log-linéaire apprise sur les rapports placé réels (reg = {"coef", "s2"})."""
@@ -213,7 +216,7 @@ def paires_placees(p, k, lambda2=1.0, lambda3=1.0):
     return pair
 
 
-def cotes_place_enjeux(p, cotes, enjeux_place, k, zone, lambda2=1.0, lambda3=1.0, nums=None):
+def cotes_place_enjeux(p, cotes, enjeux_place, k, zone, lambda2=1.0, lambda3=1.0, nums=None, prelevement=None):
     """Rapport placé attendu pour 1 € si le cheval est placé, d'après les masses d'enjeux PMU :
     rapport = 1 + (masse nette − mises sur les k placés) / (k × mise sur le cheval),
     moyenné sur les arrivées possibles. Minimum garanti 1,10 € ; arrondi PMU aux 10 centimes inférieurs."""
@@ -232,7 +235,7 @@ def cotes_place_enjeux(p, cotes, enjeux_place, k, zone, lambda2=1.0, lambda3=1.0
         poids = np.where(manquants, 1 / np.where(np.isnan(cotes) | (cotes <= 0), 99.0, cotes), 0.0)
         S[manquants] = reste * poids[manquants] / max(poids.sum(), 1e-12)
     S = np.maximum(S, 1.0)
-    net = total * (1 - PRELEVEMENT_PLACE.get(zone, 0.15))
+    net = total * (1 - (prelevement if prelevement is not None else PRELEVEMENT_PLACE.get(zone, 0.15)))
     pair = paires_placees(p, k, lambda2, lambda3)
     p_place = pair.sum(axis=1) / (k - 1)
     for i in range(n):
@@ -365,10 +368,11 @@ def predict(model: dict, race: Race, course: dict, booster=None, enjeux=None) ->
     # cote placé : calculée sur les masses d'enjeux PMU si disponibles, sinon estimée depuis la cote gagnant
     source_place = "estimation"
     c_place = np.full(n, np.nan)
-    if enjeux and enjeux.get("place") and nb_places:
-        c_place = cotes_place_enjeux(p_final, race.cotes, enjeux["place"], nb_places, zone_de(course),
+    masse = pool_place(enjeux)
+    if masse and nb_places:
+        c_place = cotes_place_enjeux(p_final, race.cotes, masse, nb_places, zone_de(course),
                                      model.get("lambda2", 1.0), model.get("lambda3", 1.0),
-                                     [r["num"] for r in race.runners])
+                                     [r["num"] for r in race.runners], prelevement_place(masse, course.get("pays")))
         source_place = "enjeux"
     if np.isnan(c_place).all():
         c_place = cotes_place_estimees(race.cotes, n, model.get("place_reg"))
@@ -380,7 +384,7 @@ def predict(model: dict, race: Race, course: dict, booster=None, enjeux=None) ->
     rang = np.empty(n, dtype=int)
     rang[ordre] = np.arange(1, n + 1)
     for i, r in enumerate(race.runners):
-        cote = r["cote"]
+        cote = None if np.isnan(race.cotes_jeu[i]) else float(race.cotes_jeu[i])  # cote du pari du joueur
         ev = float(p_final[i] * cote - 1) if cote else None
         kelly = mise_kelly(p_final[i], cote)
         cp = None if np.isnan(c_place[i]) else float(c_place[i])
@@ -391,6 +395,7 @@ def predict(model: dict, race: Race, course: dict, booster=None, enjeux=None) ->
                     for j in idx if abs(contrib[i, j]) >= 0.02]
         d = {
             **r,
+            "cote_nationale": r["cote"], "cote": cote,
             "rang": int(rang[i]),
             "p_marche": round(float(p_marche[i]), 4) if p_marche is not None else None,
             "p_modele": round(float(p_modele[i]), 4),

@@ -19,7 +19,7 @@ from .config import (COTE_MAX, COTE_PLACE_MAX, EV_MIN, EV_MIN_PLACE, MIN_COURSES
                      P_MIN_PLACE)
 from .contexte import GROUPES_FAMILLE, Historique, famille
 from .features import COURSE_FEATURES, LABELS, NAMES, build_race
-from .ingest import gagnants, places
+from .ingest import gagnants, places, pool_place, prelevement_place
 from .model import (cotes_place_enjeux, cotes_place_estimees, fit_clogit, harville, market_probs,
                     niveau_confiance, places_payees, race_logloss, race_softmax, resume_reference, tendance,
                     x_place)
@@ -94,10 +94,10 @@ def build_dataset(db, groupe, progress=None) -> list[dict]:
             "id": c["id"], "discipline": c["discipline"], "pays": c["pays"], "X": X, "L": L,
             "y": y / y.sum(), "places": race.places,
             "rel": np.select([race.places == 1, race.places == 2, race.places == 3], [3, 2, 1], 0),
-            "cotes": race.cotes, "tend": tendance(race.cotes, race.cotes_ref),
+            "cotes": race.cotes_jeu, "tend": tendance(race.cotes, race.cotes_ref),
             "p_marche": market_probs(race.cotes), "nums": [r["num"] for r in race.runners],
             "div": gagnants(db, c["id"]), "div_place": places(db, c["id"]),
-            "enjeux": (db.get_raw(c["id"], "enjeux_finaux") or {}).get("place"),
+            "enjeux": pool_place(db.get_raw(c["id"], "enjeux_finaux")),
         })
     return out
 
@@ -184,7 +184,7 @@ def _backtest_place(races, p_final, lambdas, reg):
         cp = np.full(n, np.nan)
         if r.get("enjeux"):
             cp = cotes_place_enjeux(p, r["cotes"], r["enjeux"], k, "France" if r.get("pays") == "FRA" else "étranger",
-                                    *lambdas, r["nums"])
+                                    *lambdas, r["nums"], prelevement_place(r["enjeux"], r.get("pays")))
         if np.isnan(cp).all():
             cp = cp_reg
         else:
@@ -436,9 +436,13 @@ def _poids_recence(races):
     return w / w.mean()
 
 
+ZONE_ECART_MIN = 0.001   # écart minimal sur chaque moitié : en dessous, c'est du bruit (ex. +0,0001)
+
+
 def _zones_fiables(C, p_final):
     """Écart de log-loss avec le marché, France et étranger séparément, sur chaque moitié de C.
-    Une zone est « fiable » si l'IA y bat le marché sur les deux moitiés (au moins 80 courses chacune)."""
+    Une zone est « fiable » si l'IA y bat le marché d'au moins ZONE_ECART_MIN sur les deux moitiés
+    (au moins 80 courses chacune)."""
     par_zone = defaultdict(list)
     for r, p in zip(C, p_final):
         ll_m = -np.log(max(float((r["y"] * r["p_marche"]).sum()), 1e-15))
@@ -449,7 +453,7 @@ def _zones_fiables(C, p_final):
         h = len(ecarts) // 2
         g1, g2 = (float(np.mean(x)) if x else 0.0 for x in (ecarts[:h], ecarts[h:]))
         out[z] = {"courses": len(ecarts), "ecart": round(float(np.mean(ecarts)), 4), "ecart_c1": round(g1, 4),
-                  "ecart_c2": round(g2, 4), "fiable": h >= 80 and g1 > 0 and g2 > 0}
+                  "ecart_c2": round(g2, 4), "fiable": h >= 80 and g1 >= ZONE_ECART_MIN and g2 >= ZONE_ECART_MIN}
     return out
 
 

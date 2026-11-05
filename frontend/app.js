@@ -442,7 +442,7 @@ function valueCard(p) {
     ${!p.marche ? `<p class="empty">En attente des cotes.</p>` : `
       <div class="eyebrow" style="margin-bottom:6px">Gagnant</div>
       ${p.value.length ? listeValue(p.value, false) : `<p class="empty" style="padding:2px 0 8px">Aucun cheval sous-coté au gagnant.</p>`}
-      <div class="eyebrow" style="margin:12px 0 6px">Placé <span class="pill warn" style="font-size:10px;padding:1px 6px;margin-left:6px" title="Avec la cote placé réelle, la value placé est à l'équilibre au mieux sur l'historique : à suivre, pas à jouer">expérimental</span></div>
+      <div class="eyebrow" style="margin:12px 0 6px">Placé <span class="pill warn" style="font-size:10px;padding:1px 6px;margin-left:6px" title="Positif sur l'historique au pari Internet (+3 à +12 %), mais mesuré avec les enjeux finaux : à confirmer par le suivi en temps réel">à confirmer</span></div>
       ${!p.places_payees ? `<p class="empty" style="padding:2px 0">Pas de placé sur cette course (moins de 4 partants).</p>`
         : !p.cote_place_estimee ? `<p class="empty" style="padding:2px 0">Cote placé estimée disponible après le prochain entraînement.</p>`
           : vp.length ? listeValue(vp, true) : `<p class="empty" style="padding:2px 0">Aucun cheval sous-coté au placé.</p>`}`}
@@ -474,7 +474,7 @@ function arriveeCard() {
   const fav = ref.pronostic[0];
   const place = arr.indexOf(fav) + 1;
   const parType = (t) => {  // national, sinon international, sinon Internet (courses étrangères)
-    for (const type of [t, `${t}_INTERNATIONAL`, `E_${t}`]) {
+    for (const type of [`E_${t}`, t, `${t}_INTERNATIONAL`]) {  // pari Internet (application PMU) d'abord
       const liste = rapports.filter((r) => r.type === type);
       if (liste.length) return liste;
     }
@@ -510,7 +510,7 @@ const COLONNES = [
   { k: "driver", label: "Jockey / driver" },
   { k: "entraineur", label: "Entraîneur" },
   { k: "musique", label: "Musique" },
-  { k: "cote", label: "Cote", r: true },
+  { k: "cote", label: "Cote app", r: true },
   { k: "p_final", label: "Marché / IA / brute" },
   { k: "p_place", label: "Placé", r: true },
   { k: "ev_place", label: "Value P", r: true },
@@ -594,7 +594,8 @@ function tableCard() {
     now[h.num] = h.cote;
     const avant = prev[h.num];
     const flash = avant != null && h.cote != null && avant !== h.cote ? (h.cote < avant ? "flash-up" : "flash-down") : "";
-    const evol = h.cote && h.cote_ref ? h.cote / h.cote_ref - 1 : null;
+    const cn = h.cote_nationale ?? h.cote;  // évolution mesurée sur le pari national (même masse que la cote du matin)
+    const evol = cn && h.cote_ref ? cn / h.cote_ref - 1 : null;
     const trend = evol == null || Math.abs(evol) < 0.005 ? ""
       : evol < 0 ? `<span class="up" title="Cheval joué depuis la cote du matin (${fr(h.cote_ref, 1)})">▼ ${fr(-evol * 100, 0)} %</span>`
         : `<span class="down" title="Cheval délaissé depuis la cote du matin (${fr(h.cote_ref, 1)})">▲ ${fr(evol * 100, 0)} %</span>`;
@@ -605,7 +606,7 @@ function tableCard() {
       <td>${esc(h.driver || "")}</td>
       <td class="sub">${esc(h.entraineur || "")}</td>
       <td class="musique">${esc(h.musique)}</td>
-      <td class="r"><div class="cote">${sparkline(cotes[h.num])}<b>${h.cote ? fr(h.cote, 1) : "–"}</b></div><div class="trend">${trend}</div></td>
+      <td class="r"><div class="cote">${sparkline(cotes[h.num])}<b title="Cote du pari Internet (application PMU)${h.cote_nationale ? ` · pari national ${fr(h.cote_nationale, 1)}` : ""}">${h.cote ? fr(h.cote, 1) : "–"}</b></div><div class="trend">${trend}${h.cote_nationale && h.cote && Math.abs(h.cote / h.cote_nationale - 1) >= 0.08 ? ` <span class="muted" title="Cote du pari national">nat. ${fr(h.cote_nationale, 1)}</span>` : ""}</div></td>
       <td><div class="dual">
         <div class="row"><span class="bar m"><i style="width:${((h.p_marche || 0) / maxP) * 100}%"></i></span><span>${pct(h.p_marche)}</span></div>
         <div class="row ia"><span class="bar ia"><i style="width:${(h.p_final / maxP) * 100}%"></i></span><span>${pct(h.p_final)}</span></div>
@@ -687,7 +688,7 @@ function renderFiche() {
       <div><span>Placé</span><b>${p.places_payees ? pct(h.p_place) : "–"}</b></div>
       <div><span>Cote placé ${p.cote_place_source === "enjeux" ? "(enjeux)" : "(estimée)"}</span><b>${h.cote_place ? `${p.cote_place_source === "enjeux" ? "" : "~"}${fr(h.cote_place, 1)}` : "–"}</b></div>
       <div><span>Value placé</span><b class="${h.ev_place > 0 ? "ev-pos" : ""}">${signe(h.ev_place)}</b></div>
-      <div><span>Cote</span><b>${h.cote ? fr(h.cote, 1) : "–"}</b></div>
+      <div><span>Cote app PMU</span><b>${h.cote ? fr(h.cote, 1) : "–"}</b>${h.cote_nationale ? `<small class="muted" style="display:block;font-size:11px">national ${fr(h.cote_nationale, 1)}</small>` : ""}</div>
       <div><span>Value</span><b class="${h.ev > 0 ? "ev-pos" : ""}">${signe(h.ev)}</b></div>
     </div>
     <div><div class="eyebrow" style="margin-bottom:8px">Probabilité par place (Harville)</div>
@@ -1025,7 +1026,7 @@ function dessinerPerformance() {
       <div style="overflow-x:auto"><table class="simple"><thead><tr><th>Pari</th><th class="r">Réglés</th><th class="r">En cours</th><th class="r">Réussite</th><th class="r">Misé</th><th class="r">Retour</th><th class="r">Bénéfice</th><th class="r">ROI</th></tr></thead>
       <tbody>${["FAVORI_IA", "FAVORI_IA_PLACE", "VALUE", "VALUE_PLACE", "VALUE_V1", "VALUE_PLACE_V1"].filter((t) => b[t]).map(ligneBilan).join("")}</tbody></table></div>
       <p class="muted" style="font-size:12px;margin:10px 0 0">« Ancienne règle » : seuils d'avant le 5 novembre (value ≥ +10 %, cote ≤ 40 ; placé ≥ +8 %), suivis en parallèle pour vérifier que les nouveaux seuils font mieux en conditions réelles.</p>
-      <p class="muted" style="font-size:12px;margin:10px 0 0">Le PMU ne publie pas de cote placé avant le départ : la value placé repose sur une cote placé <b>estimée</b> à partir de la cote gagnant, apprise sur l'historique des rapports placé. Le règlement, lui, utilise toujours le rapport officiel.</p></section>
+      <p class="muted" style="font-size:12px;margin:10px 0 0">Les paris sont simulés comme sur <b>l'application PMU</b> : value calculée sur la cote du pari Internet 2 minutes avant le départ, règlement au rapport Internet officiel. C'est la seule mesure qui intègre le mouvement des cotes des dernières minutes ; le backtest, lui, décide avec les cotes finales.</p></section>
     <div class="grid cols-2" style="grid-template-columns:minmax(0,1fr) minmax(0,1.6fr)">
       <section class="card"><div class="card-head"><h2>Par discipline</h2><span class="muted" style="font-size:12px">ROI</span></div>
         <table class="simple"><thead><tr><th></th><th class="r">Fav. G</th><th class="r">Fav. P</th><th class="r">Value G</th><th class="r">Value P</th></tr></thead><tbody>

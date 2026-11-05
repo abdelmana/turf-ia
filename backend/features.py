@@ -15,6 +15,7 @@ from dataclasses import dataclass
 
 import numpy as np
 
+from .config import POOL_JOUEUR
 from .contexte import Historique
 
 # (code, libellé affiché, standardisée dans la course)
@@ -250,6 +251,7 @@ class Race:
     raw: np.ndarray        # variables brutes (n, d), nan si inconnue
     cotes: np.ndarray      # cote directe (nan si inconnue)
     cotes_ref: np.ndarray  # cote de référence (matin)
+    cotes_jeu: np.ndarray  # cote du pari du joueur (Internet si connue, sinon nationale)
     places: np.ndarray     # place à l'arrivée (0 si inconnue / non classé)
     course_feats: list     # caractéristiques de la course (COURSE_FEATURES)
 
@@ -295,6 +297,7 @@ def build_race(course: dict, participants: list[dict], perfs: dict | None,
             "victoires": p.get("nombreVictoires") or 0,
             "cote": _cote(p.get("dernierRapportDirect")),
             "cote_ref": _cote(p.get("dernierRapportReference")),
+            "cote_web": float(p["coteWeb"]) if p.get("coteWeb") else None,
             "place": p.get("ordreArrivee"),
         })
     if len(runners) < 2:
@@ -308,6 +311,8 @@ def build_race(course: dict, participants: list[dict], perfs: dict | None,
         raw=raw,
         cotes=np.array([r["cote"] or nan for r in runners], dtype=float),
         cotes_ref=np.array([r["cote_ref"] or nan for r in runners], dtype=float),
+        cotes_jeu=np.array([(r["cote_web"] if POOL_JOUEUR == "INTERNET" and r["cote_web"] else r["cote"]) or nan
+                            for r in runners], dtype=float),
         places=np.array([r["place"] or 0 for r in runners], dtype=float),
         course_feats=_course_features(course, len(runners)),
     )
