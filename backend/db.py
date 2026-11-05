@@ -119,6 +119,14 @@ MIGRATIONS = [
     ("courses", "terrain_lib", "TEXT"),
     ("partants", "id_cheval", "TEXT"),       # identifiant stable du cheval (nom-mère-père)
     ("partants", "deferre", "TEXT"),
+    ("courses", "categorie", "TEXT"),        # caractéristiques affichées sur la fiche
+    ("courses", "condition_sexe", "TEXT"),
+    ("courses", "parcours", "TEXT"),
+    ("courses", "type_piste", "TEXT"),
+    ("courses", "quinte", "INTEGER"),
+    ("courses", "meteo", "TEXT"),
+    ("courses", "montant_1er", "INTEGER"),
+    ("courses", "paris", "TEXT"),            # types de paris proposés (JSON)
 ]
 INDEX_MIGRES = ["CREATE INDEX IF NOT EXISTS ix_partants_cheval ON partants(id_cheval)"]
 

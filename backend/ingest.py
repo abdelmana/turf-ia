@@ -35,8 +35,9 @@ def est_finie(c: dict) -> bool:
 _UPSERT_COURSE = """
 INSERT INTO courses(id, date, reunion, course, hippodrome, pays, discipline, specialite, groupe,
     distance, montant, heure_depart, libelle, conditions, corde, statut, categorie_statut,
-    nb_partants, arrivee, rapports_dispo, updated_at, terrain, terrain_lib)
-VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+    nb_partants, arrivee, rapports_dispo, updated_at, terrain, terrain_lib,
+    categorie, condition_sexe, parcours, type_piste, quinte, meteo, montant_1er, paris)
+VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
 ON CONFLICT(id) DO UPDATE SET
     hippodrome=excluded.hippodrome, pays=excluded.pays, discipline=excluded.discipline,
     specialite=excluded.specialite, groupe=excluded.groupe, distance=excluded.distance,
@@ -46,7 +47,10 @@ ON CONFLICT(id) DO UPDATE SET
     arrivee=excluded.arrivee, rapports_dispo=excluded.rapports_dispo,
     updated_at=excluded.updated_at,
     terrain=COALESCE(excluded.terrain, courses.terrain),
-    terrain_lib=COALESCE(excluded.terrain_lib, courses.terrain_lib)
+    terrain_lib=COALESCE(excluded.terrain_lib, courses.terrain_lib),
+    categorie=excluded.categorie, condition_sexe=excluded.condition_sexe, parcours=excluded.parcours,
+    type_piste=excluded.type_piste, quinte=excluded.quinte, meteo=COALESCE(excluded.meteo, courses.meteo),
+    montant_1er=excluded.montant_1er, paris=COALESCE(excluded.paris, courses.paris)
 """
 
 
@@ -65,6 +69,10 @@ def upsert_programme(db, d: date, programme: dict) -> list[str]:
     for reu in programme.get("reunions") or []:
         pays = (reu.get("pays") or {}).get("code")
         hippo_reu = (reu.get("hippodrome") or {}).get("libelleCourt")
+        m = reu.get("meteo") or {}
+        meteo = json.dumps({"temperature": m.get("temperature"), "ciel": m.get("nebulositeLibelleCourt"),
+                            "vent": m.get("forceVent"), "direction": m.get("directionVent")},
+                           ensure_ascii=False) if m else None
         for c in reu.get("courses") or []:
             cid = course_id(d, c["numReunion"], c["numOrdre"])
             arrivee = c.get("ordreArrivee")
@@ -79,6 +87,11 @@ def upsert_programme(db, d: date, programme: dict) -> list[str]:
                 c.get("statut"), c.get("categorieStatut"), c.get("nombreDeclaresPartants"),
                 json.dumps(arrivee) if arrivee else None,
                 1 if c.get("rapportsDefinitifsDisponibles") else 0, ts, *_penetrometre(c),
+                c.get("categorieParticularite"), c.get("conditionSexe"), c.get("parcours"), c.get("typePiste"),
+                1 if any("QUINTE" in (x.get("typePari") or "") for x in c.get("paris") or []) else 0,
+                meteo, c.get("montantOffert1er"),
+                json.dumps(sorted({x.get("typePari") for x in c.get("paris") or [] if x.get("typePari")}))
+                if c.get("paris") else None,
             ))
     if rows:
         db.executemany(_UPSERT_COURSE, rows)

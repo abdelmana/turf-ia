@@ -173,7 +173,7 @@ function courseRow(c) {
     <span class="c-num">C${c.course}</span>
     <span class="c-time">${hhmm(c.heure_depart)}</span>
     <span class="c-info">
-      <span class="disc" data-g="${c.groupe}">${esc(DISC[c.discipline] || c.discipline)} · ${fr(c.distance, 0)} m</span>
+      <span class="disc" data-g="${c.groupe}">${esc(DISC[c.discipline] || c.discipline)} · ${fr(c.distance, 0)} m ${badgesParis(c, { max: 2 })}</span>
       ${ligne}
     </span>
     <span class="c-side">${statusHTML(c)}<span style="display:flex;gap:6px;align-items:center">${confMini(c)}${r?.nb_value && !c.finie ? `<span class="badge-value">VALUE</span>` : ""}</span></span>
@@ -189,7 +189,7 @@ function renderSidebar() {
   el.innerHTML = reunions.length
     ? reunions.map((r) => `
       <section class="reunion" aria-label="Réunion ${r.num} ${esc(r.hippodrome)}">
-        <div class="reunion-head"><span class="r-num">R${r.num}</span><span class="r-hippo">${esc(r.hippodrome)}</span><span class="pays">${esc(r.pays || "")}</span></div>
+        <div class="reunion-head"><span class="r-num">R${r.num}</span><span class="r-hippo">${esc(r.hippodrome)}</span><span style="margin-left:auto">${badgePays(r.courses[0] || { pays: r.pays })}</span></div>
         ${r.courses.map(courseRow).join("")}
       </section>`).join("")
     : `<p class="empty" style="padding:12px">Aucune course pour ce filtre.</p>`;
@@ -205,7 +205,7 @@ async function loadNext5() {
 }
 
 const filtreRapide = (c) => (state.filtre === "TOUS" || c.groupe === state.filtre) && (!state.france || c.pays === "FRA");
-const depuis = (ms) => `En course · ${Math.max(0, Math.floor((Date.now() - ms) / 60000))} min`;
+const depuis = (ms) => `En course\n${Math.max(0, Math.floor((Date.now() - ms) / 60000))} min`;
 
 // Bloc « En direct » : courses parties sans arrivée et arrivées des 40 dernières minutes
 function renderEnCours() {
@@ -223,7 +223,7 @@ function renderEnCours() {
       : `<span class="status encours" data-depuis="${c.heure_depart}">${depuis(c.heure_depart)}</span>`;
     return `<a class="n5-row" href="#/courses/${c.date}/${c.id}" ${c.id === state.courseId ? 'aria-current="true"' : ""}>
       ${etat}
-      <span class="n5-name"><span><b>R${c.reunion}C${c.course}</b> ${esc(c.hippodrome)}</span><small>${c.finie && arr.length ? `Arrivée ${arr.slice(0, 3).join(" · ")}` : `${hhmm(c.heure_depart)} · ${esc(DISC[c.discipline] || c.discipline)}`}</small></span>
+      <span class="n5-name"><span><b>R${c.reunion}C${c.course}</b> ${esc(c.hippodrome)} ${c.pays !== "FRA" ? badgePays(c, true) : ""} ${badgesParis(c, { max: 2 })}</span><small>${c.finie && arr.length ? `Arrivée ${arr.slice(0, 3).join(" · ")}` : `${hhmm(c.heure_depart)} · ${esc(DISC[c.discipline] || c.discipline)}`}</small></span>
       <span class="n5-pick">${fav != null ? `<span class="nb" title="Favori IA">${fav}</span>` : ""}${c.finie && arr.length ? verdictFavori(ref, arr) : ""}</span>
     </a>`;
   }).join("");
@@ -238,7 +238,7 @@ function renderNext5() {
     const conf = confAttr(c, "next5");
     return `<a class="n5-row ${conf.classe}" ${conf.attr} href="#/courses/${c.date}/${c.id}" ${c.id === state.courseId ? 'aria-current="true"' : ""}>
       ${statusHTML(c)}
-      <span class="n5-name"><span><b>R${c.reunion}C${c.course}</b> ${esc(c.hippodrome)}</span><small>${hhmm(c.heure_depart)} · ${esc(DISC[c.discipline] || c.discipline)}</small></span>
+      <span class="n5-name"><span><b>R${c.reunion}C${c.course}</b> ${esc(c.hippodrome)} ${c.pays !== "FRA" ? badgePays(c, true) : ""} ${badgesParis(c, { max: 2 })}</span><small>${hhmm(c.heure_depart)} · ${esc(DISC[c.discipline] || c.discipline)}</small></span>
       <span class="n5-pick">${confMini(c)}${fav ? `<span class="nb" title="Favori IA : ${esc(fav.nom)} (${pct(fav.p)})">${fav.num}</span>` : ""}${c.resume?.nb_value ? `<span class="badge-value" title="${c.resume.nb_value} value bet(s)">V</span>` : ""}</span>
     </a>`;
   }).join("") : `<p class="empty" style="padding:4px 8px;margin:0">Plus de départ prévu aujourd'hui.</p>`;
@@ -278,7 +278,7 @@ function nextCard(c) {
   return `<a class="card next-card ${conf.classe}" ${conf.attr} href="#/courses/${c.date}/${c.id}">
     <div class="top">
       <div>
-        <div class="eyebrow">R${c.reunion}C${c.course} · ${esc(c.hippodrome)}</div>
+        <div class="eyebrow" style="display:flex;gap:6px;align-items:center;flex-wrap:wrap"><b class="code-mini">R${c.reunion}C${c.course}</b> ${esc(c.hippodrome)} ${badgePays(c, true)} ${badgesParis(c, { max: 4 })}</div>
         <div class="sub" style="margin-top:4px">${esc(c.libelle || "")}</div>
       </div>
       <div style="text-align:right"><div class="when">${hhmm(c.heure_depart)}</div>${statusHTML(c)}</div>
@@ -320,15 +320,12 @@ function renderCourse() {
   main.innerHTML = `
     <div class="course-head">
       <div class="course-title">
-        <div class="eyebrow">R${c.reunion}C${c.course} · ${esc(c.hippodrome)} · ${esc(c.pays || "")}</div>
-        <h1>${esc(c.libelle || "Course")}</h1>
-        <div class="meta">
-          <span class="disc" data-g="${c.groupe}">${esc(DISC[c.discipline] || c.discipline)}</span>
-          <span>${fr(c.distance, 0)} m</span>
-          <span>${euros(c.montant, 0)}</span>
-          <span>${c.nb_partants ?? "?"} partants</span>
-          ${c.corde ? `<span>${esc(c.corde.replace("CORDE_", "Corde à ").toLowerCase())}</span>` : ""}
+        <div class="course-code-line">
+          <span class="code-course" title="Réunion ${c.reunion}, course ${c.course}">R${c.reunion}<i>C${c.course}</i></span>
+          <span class="code-hippo">${esc(c.hippodrome)}</span>
+          ${badgePays(c)} ${badgesParis(c, { max: 9, grand: true })}
         </div>
+        <h1>${esc(c.libelle || "Course")}</h1>
       </div>
       <div class="depart">
         <div class="big">${hhmm(c.heure_depart)}</div>
@@ -336,6 +333,7 @@ function renderCourse() {
         <div style="margin-top:8px"><button type="button" class="ghost-btn" id="btn-refresh">Actualiser</button></div>
       </div>
     </div>
+    ${identiteCourse(c, p)}
     ${alertes.length ? `<div class="stack" style="gap:8px;margin-bottom:16px">${alertes.map(([k, t]) => `<div class="alert ${k}"><span class="ico">${k ? "i" : "!"}</span><span>${t}</span></div>`).join("")}</div>` : ""}
     ${p ? `
       <div class="grid cols-2" style="margin-bottom:16px">${pronoCard(p)}${pronoCard(p, true)}</div>
@@ -347,6 +345,61 @@ function renderCourse() {
 
 const ordreBrut = (p) => [...p.partants].sort((a, b) => b.p_modele - a.p_modele).map((x) => x.num);
 const favMarche = (p) => (p.marche ? p.partants.reduce((a, b) => ((b.p_marche || 0) > (a.p_marche || 0) ? b : a)).num : null);
+
+// Paris combinés phares, du plus au moins important ; les simples / couplés / trio sont partout
+const PARIS_PHARES = [
+  ["QUINTE_PLUS", "Q+", "Quinté+", "q"], ["E_QUINTE_PLUS", "E.Q+", "E-Quinté+ (pari Internet)", "eq"],
+  ["QUARTE_PLUS", "4+", "Quarté+", ""], ["TIERCE", "T", "Tiercé", ""], ["SUPER_PICK5", "P5", "Super Pick 5", "p5"],
+  ["SUPER_QUATRE", "S4", "Super 4", ""], ["MULTI", "M", "Multi", ""], ["MINI_MULTI", "mM", "Mini Multi", ""],
+  ["DEUX_SUR_QUATRE", "2/4", "2sur4", ""],
+];
+const NOMS_PARIS = {
+  SIMPLE_GAGNANT: "Simple gagnant", SIMPLE_PLACE: "Simple placé", COUPLE_GAGNANT: "Couplé gagnant",
+  COUPLE_PLACE: "Couplé placé", COUPLE_ORDRE: "Couplé ordre", TRIO: "Trio", TRIO_ORDRE: "Trio ordre",
+  DEUX_SUR_QUATRE: "2sur4", MULTI: "Multi", MINI_MULTI: "Mini Multi", TIERCE: "Tiercé", QUARTE_PLUS: "Quarté+",
+  QUINTE_PLUS: "Quinté+", SUPER_QUATRE: "Super 4", SUPER_PICK5: "Super Pick 5", REPORT_PLUS: "Report+",
+};
+
+function badgesParis(c, { max = 4, grand = false } = {}) {
+  const dispo = new Set(c.carac?.paris || []);
+  const liste = PARIS_PHARES.filter(([code]) => dispo.has(code)).slice(0, max);
+  return liste.length
+    ? `<span class="badges-paris${grand ? " grand" : ""}">${liste.map(([, abr, nom, cls]) => `<span class="bp ${cls}" title="${esc(nom)}">${abr}</span>`).join("")}</span>`
+    : "";
+}
+
+function badgePays(c, mini = false) {
+  const k = c.carac || {};
+  const france = k.france ?? c.pays === "FRA";
+  return france
+    ? `<span class="badge-pays fr${mini ? " mini" : ""}" title="Course en France">${mini ? "FR" : "France"}</span>`
+    : `<span class="badge-pays etr${mini ? " mini" : ""}" title="Course à l'étranger : ${esc(k.pays_nom || c.pays || "")}">${mini ? esc(c.pays || "ÉTR") : `Étranger · ${esc(k.pays_nom || c.pays || "")}`}</span>`;
+}
+
+function identiteCourse(c, p) {
+  const k = c.carac || {};
+  const m = k.meteo;
+  const item = (label, valeur, detail = "", cls = "") => valeur ? `<div class="id-item ${cls}"><span>${label}</span><b>${valeur}</b>${detail ? `<small>${detail}</small>` : ""}</div>` : "";
+  const corde = c.corde ? c.corde.replace("CORDE_", "").toLowerCase() : "";
+  return `<div class="identite">
+    ${item("Lieu", k.france ? "France" : `Étranger · ${esc(k.pays_nom || c.pays || "?")}`, k.france ? "" : "l'IA y est moins performante", k.france ? "fr" : "etr")}
+    ${item("Discipline", esc(k.discipline_nom || DISC[c.discipline] || c.discipline))}
+    ${item("Type de course", esc(k.categorie || ""), k.europeenne && !(k.categorie || "").includes("uropéenne") ? "Course européenne" : "")}
+    ${item("Classe", esc(k.classe || ""), "", (k.classe || "").startsWith("Groupe") || k.classe === "Listed" ? "fort" : "")}
+    ${item("Départ", esc(k.depart || ""))}
+    ${item("Distance", `${fr(c.distance, 0)} m`, corde ? `corde à ${esc(corde)}` : "")}
+    ${item("Piste", esc(k.piste || ""), k.parcours && !/^\d+ m\.?$/i.test(k.parcours) && !k.piste?.startsWith("Sable") ? esc(k.parcours) : "")}
+    ${item("Terrain", esc(k.terrain ? k.terrain.charAt(0) + k.terrain.slice(1).toLowerCase() : ""), k.penetrometre != null ? `pénétromètre ${fr(k.penetrometre, 1)}` : "")}
+    ${item("Météo", m && m.temperature != null ? `${m.temperature} °C` : "", m ? [m.ciel, m.vent != null ? `vent ${m.vent} km/h ${m.direction || ""}` : ""].filter(Boolean).map(esc).join(" · ") : "")}
+    ${item("Âge", esc(k.age || ""))}
+    ${item("Sexe", esc(k.sexe || ""), "", k.sexe && k.sexe !== "Tous chevaux" ? "fort" : "")}
+    ${item("Allocation", euros(c.montant, 0), k.premier_prix ? `1er : ${euros(k.premier_prix, 0)}` : "")}
+    ${item("Partants", String(c.nb_partants ?? "?"), p?.places_payees ? `${p.places_payees} places payées` : "")}
+    ${k.paris?.length ? item("Paris proposés", Object.keys(NOMS_PARIS).filter((x) => x !== "REPORT_PLUS" && k.paris.some((y) => y.replace(/^E_/, "") === x)).map((x) => esc(NOMS_PARIS[x])).join(" · "), k.paris.some((x) => x.startsWith("E_")) ? "dont paris Internet (E.)" : "", "large") : ""}
+    ${p ? item(`IA en ${esc((k.discipline_nom || "").toLowerCase().startsWith("trot") ? "trot" : (GROUPE[c.groupe] || "").toLowerCase())}`, p.modele.fiable ? "Bat le marché" : "Ne bat pas le marché", p.modele.fiable ? `modèle ${esc((p.modele.cle || "").toLowerCase())}` : "value bets indicatifs", p.modele.fiable ? "" : "etr") : ""}
+  </div>
+  ${c.conditions ? `<details class="conditions-txt"><summary>Conditions complètes de la course</summary><p>${esc(c.conditions)}</p></details>` : ""}`;
+}
 
 function pronoCard(p, brut = false) {
   const byNum = Object.fromEntries(p.partants.map((x) => [x.num, x]));

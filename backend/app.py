@@ -11,6 +11,7 @@ from fastapi.staticfiles import StaticFiles
 
 from . import ingest
 from .config import BANKROLL, EV_MIN, FRONTEND_DIR, GROUPES, KELLY_FRACTION
+from .caracteristiques import caracteristiques
 from .features import LABELS
 from .model import resume_figee
 from .scheduler import Scheduler
@@ -84,6 +85,7 @@ def _reference(c):
 
 def _course_publique(c, resume=None):
     return {
+        "carac": caracteristiques(c),
         "reference": _reference(c),
         "chevaux": c.get("chevaux") or "",
         "id": c["id"], "date": c["date"], "reunion": c["reunion"], "course": c["course"],
