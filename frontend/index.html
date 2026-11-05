@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <title>Turf IA — pronostics en temps réel</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='8' fill='%23e0b25c'/><text x='16' y='22' font-size='16' text-anchor='middle' font-family='Segoe UI' font-weight='700' fill='%230b0e12'>T</text></svg>">
+  <link rel="stylesheet" href="/static/styles.css">
+</head>
+<body>
+  <header class="topbar">
+    <a class="brand" href="#/courses">
+      <span class="brand-mark" aria-hidden="true">T</span>
+      <span class="brand-name">Turf<span>IA</span></span>
+    </a>
+    <nav class="tabs" aria-label="Sections">
+      <a href="#/courses" data-view="courses">Courses</a>
+      <a href="#/resultats" data-view="resultats">Résultats</a>
+      <a href="#/performance" data-view="performance">Performance</a>
+      <a href="#/modeles" data-view="modeles">Modèles</a>
+    </nav>
+    <div class="date-nav" id="date-nav">
+      <button type="button" class="icon-btn" data-jour="-1" aria-label="Jour précédent">‹</button>
+      <input type="date" id="jour" aria-label="Date du programme">
+      <button type="button" class="icon-btn" data-jour="1" aria-label="Jour suivant">›</button>
+      <button type="button" class="ghost-btn" data-jour="0">Aujourd'hui</button>
+    </div>
+    <div class="live" id="live" data-etat="off">
+      <span class="live-dot" aria-hidden="true"></span>
+      <span class="live-label">Hors ligne</span>
+      <span class="clock" id="clock"></span>
+    </div>
+  </header>
+
+  <div class="layout" id="layout">
+    <aside class="sidebar" id="sidebar" aria-label="Programme">
+      <section class="next5 live5" id="live5-wrap" aria-labelledby="live5-titre" hidden>
+        <div class="next5-head" id="live5-titre"><span class="pulse-dot" aria-hidden="true"></span> En direct</div>
+        <div id="live5"></div>
+      </section>
+      <section class="next5" aria-labelledby="next5-titre">
+        <div class="next5-head" id="next5-titre">Prochains départs</div>
+        <div id="next5"></div>
+      </section>
+      <div class="search">
+        <input type="search" id="recherche" placeholder="Hippodrome, prix, cheval, R1C2…" aria-label="Rechercher une course ou un cheval" autocomplete="off">
+      </div>
+      <div class="filters" role="group" aria-label="Filtrer les disciplines">
+        <button type="button" class="chip-btn" data-filtre="TOUS" aria-pressed="true">Toutes</button>
+        <button type="button" class="chip-btn" data-filtre="TROT" aria-pressed="false">Trot</button>
+        <button type="button" class="chip-btn" data-filtre="PLAT" aria-pressed="false">Plat</button>
+        <button type="button" class="chip-btn" data-filtre="OBSTACLE" aria-pressed="false">Obstacle</button>
+        <label class="switch"><input type="checkbox" id="france"> France</label>
+      </div>
+      <div class="reunions" id="reunions"></div>
+    </aside>
+    <main class="main" id="main" tabindex="-1"></main>
+  </div>
+
+  <dialog id="fiche" closedby="any" aria-labelledby="fiche-titre">
+    <div class="fiche-body" id="fiche-body"></div>
+    <form method="dialog" class="fiche-close">
+      <button type="submit" class="icon-btn" aria-label="Fermer la fiche">✕</button>
+    </form>
+  </dialog>
+
+  <div class="tooltip" id="tooltip" hidden></div>
+  <div class="toast-zone" id="toasts" aria-live="polite"></div>
+
+  <script type="module" src="/static/app.js"></script>
+</body>
+</html>

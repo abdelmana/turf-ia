@@ -1,0 +1,14 @@
+# Données locales : base SQLite, modèles entraînés, journaux (recréés par l'application)
+data/
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+
+# Outils / éditeurs
+.impeccable/
+.vscode/
+.idea/
+*.log
