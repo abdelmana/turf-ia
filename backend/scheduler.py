@@ -27,7 +27,11 @@ class Scheduler:
 
     async def tick(self):
         now = now_ms()
-        if datetime.now().hour == config.HEURE_ENTRAINEMENT and self.derniere_nuit != date.today():
+        # Maintenance de nuit (rattrapage + réentraînement) : à 4 h, ou dès le réveil du PC s'il était
+        # éteint ou en veille à cette heure-là (dernier entraînement antérieur à aujourd'hui).
+        dernier = (self.svc.models.get("TROT").get("date") or "")[:10]
+        if (datetime.now().hour >= config.HEURE_ENTRAINEMENT and dernier < date.today().isoformat()
+                and self.derniere_nuit != date.today()):
             self.derniere_nuit = date.today()
             self._nuit = asyncio.create_task(self.svc.maintenance_nuit())
         jours = [date.today()]
@@ -65,12 +69,13 @@ class Scheduler:
             if now >= self.prochain.get(c["id"], 0):
                 self.prochain[c["id"]] = now + intervalle * 1000
                 refresh.append(c["id"])
-        # Rattrapage : courses des 3 jours précédents dont des paris simulés attendent leur résultat
-        # (course du soir terminée après minuit, application arrêtée...).
+        # Rattrapage : courses des 3 jours précédents pas encore traitées (classement, rapports, enjeux
+        # finaux, paris simulés) — course du soir terminée après minuit, PC en veille ou éteint...
         aujourdhui = date.today().isoformat()
         en_attente = self.svc.db.query(
-            "SELECT DISTINCT c.* FROM courses c JOIN paris p ON p.course_id=c.id WHERE p.statut='EN_COURS' "
-            "AND c.date < ? AND c.date >= ?", (aujourdhui, (date.today() - timedelta(days=3)).isoformat()))
+            "SELECT c.* FROM courses c WHERE c.date < ? AND c.date >= ? AND c.traite = 0 "
+            "AND (c.arrivee IS NOT NULL OR EXISTS (SELECT 1 FROM paris p WHERE p.course_id=c.id "
+            "AND p.statut='EN_COURS'))", (aujourdhui, (date.today() - timedelta(days=3)).isoformat()))
         for jour in {c["date"] for c in en_attente if not est_finie(c)}:
             d = date.fromisoformat(jour)
             if now - self.dernier_programme.get(d, 0) > config.PROGRAMME_LENDEMAIN * 1000 / 3:

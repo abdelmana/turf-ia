@@ -605,7 +605,7 @@ function tableCard() {
       <td><div class="horse">${h.casaque ? `<img src="${esc(h.casaque)}" alt="" loading="lazy">` : ""}<div><b>${esc(h.nom)}</b><small>${esc(sexeAge(h))}</small></div></div></td>
       <td>${esc(h.driver || "")}</td>
       <td class="sub">${esc(h.entraineur || "")}</td>
-      <td class="musique">${esc(h.musique)}</td>
+      <td>${musiqueHTML(h.musique)}</td>
       <td class="r"><div class="cote">${sparkline(cotes[h.num])}<b title="Cote du pari Internet (application PMU)${h.cote_nationale ? ` · pari national ${fr(h.cote_nationale, 1)}` : ""}">${h.cote ? fr(h.cote, 1) : "–"}</b></div><div class="trend">${trend}${h.cote_nationale && h.cote && Math.abs(h.cote / h.cote_nationale - 1) >= 0.08 ? ` <span class="muted" title="Cote du pari national">nat. ${fr(h.cote_nationale, 1)}</span>` : ""}</div></td>
       <td><div class="dual">
         <div class="row"><span class="bar m"><i style="width:${((h.p_marche || 0) / maxP) * 100}%"></i></span><span>${pct(h.p_marche)}</span></div>
@@ -633,6 +633,23 @@ function tableCard() {
       <tbody>${body}${vide}${np}</tbody>
     </table></div>
   </section>`;
+}
+
+// Musique en pastilles : 1er or, 2e argent, 3e bronze, 4e-5e clair, au-delà gris, fautes (D, A, T…) en rouge
+const FAUTES = { D: "disqualifié", A: "arrêté", T: "tombé", R: "rétrogradé", N: "non partant" };
+function musiqueHTML(m, max = 8) {
+  const morceaux = [];
+  let n = 0;
+  for (const t of (m || "").matchAll(/\((\d+)\)|([0-9A-Z])([a-z])/g)) {
+    if (t[1]) { if (morceaux.length) morceaux.push(`<span class="an" title="Année 20${t[1]}">${t[1]}</span>`); continue; }
+    if (n++ >= max) break;
+    const [, , pos, disc] = t;
+    const chiffre = /\d/.test(pos) ? +pos : null;
+    const cls = chiffre === 1 ? "p1" : chiffre === 2 ? "p2" : chiffre === 3 ? "p3" : chiffre === 4 || chiffre === 5 ? "p45" : chiffre === null ? "faute" : "";
+    const titre = chiffre === null ? FAUTES[pos] || pos : chiffre === 0 ? "10e ou au-delà" : `${chiffre}${chiffre === 1 ? "er" : "e"}`;
+    morceaux.push(`<i class="${cls}" title="${titre} (${disc})">${chiffre === 0 ? "0" : pos}<small>${disc}</small></i>`);
+  }
+  return morceaux.length ? `<span class="mq" aria-label="Musique ${esc(m)}">${morceaux.join("")}</span>` : `<span class="muted">${esc(m || "–")}</span>`;
 }
 
 function sexeAge(h) {
@@ -679,7 +696,7 @@ function renderFiche() {
       <div><div class="eyebrow">R${c.reunion}C${c.course} · classement IA ${h.rang}ᵉ</div>
       <h2 id="fiche-titre" style="font-size:20px">${h.num} · ${esc(h.nom)}</h2>
       <div class="sub" style="font-size:13px">${esc(sexeAge(h))} · ${esc(h.driver || "")} · entr. ${esc(h.entraineur || "")}</div>
-      <div class="muted" style="font-size:12px">${h.courses} courses · ${h.victoires} victoires · ${euros(h.gains, 0)} de gains · <span class="musique">${esc(h.musique)}</span></div></div>
+      <div class="muted" style="font-size:12px">${h.courses} courses · ${h.victoires} victoires · ${euros(h.gains, 0)} de gains · ${musiqueHTML(h.musique, 12)}</div></div>
     </div>
     <div class="mini-tiles">
       <div><span>IA (final)</span><b>${pct(h.p_final)}</b></div>
